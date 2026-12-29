@@ -20,7 +20,7 @@ use tokio_tungstenite::{
 
 const ENDPOINT: &str = "wss://api.openai.com/v1/realtime/translations?model=gpt-realtime-translate";
 const NET: &str = "Kết nối dịch bị gián đoạn. Hãy kiểm tra mạng và thử lại.";
-const AUTH: &str = "Mã phiên hết hạn hoặc không hợp lệ. Hãy tạo mã ek_ mới.";
+const AUTH: &str = "Mã phiên đã hết hạn hoặc không hợp lệ. Hãy bắt đầu lại. Nếu nhập mã thủ công, hãy thay mã mới.";
 const BAD: &str = "Phản hồi dịch không đúng định dạng.";
 const QUOTA: &str = "Đã vượt giới hạn API. Hãy kiểm tra hạn mức và số phiên đồng thời.";
 

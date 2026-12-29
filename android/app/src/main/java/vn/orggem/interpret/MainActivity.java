@@ -2,6 +2,7 @@ package vn.orggem.interpret;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -38,6 +39,8 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import java.io.IOException;
+import java.security.GeneralSecurityException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -58,6 +61,10 @@ public final class MainActivity extends Activity implements Session.Ui {
     private RadioGroup source, mode;
     private TextView warning, cost, filterHint, voiceHint, statusTitle, statusDetail;
     private EditText token;
+    private ApiKeyVault vault;
+    private TextView accessTitle, accessHint;
+    private Button editKey, removeKey;
+    private boolean deletingKey;
     private CheckBox consent;
     private Switch voice;
     private Button action;
@@ -97,6 +104,9 @@ public final class MainActivity extends Activity implements Session.Ui {
         page.setPadding(0, dp(18), 0, dp(12));
         page.setFocusableInTouchMode(true);
         page.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        if (Build.VERSION.SDK_INT >= 29) {
+            page.setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
+        }
         scroll.addView(page, FILL, WRAP);
         LinearLayout brand = row();
         ImageView icon = new ImageView(this);
@@ -109,6 +119,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         page.addView(brand);
         setup = column();
         page.addView(setup);
+        vault = new ApiKeyVault(this);
         buildSetup();
 
         warning = text("", 14, RED, false);
@@ -206,6 +217,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         mode.check(mode.getChildAt(0).getId());
 
         voice = new Switch(this);
+        voice.setId(R.id.voice);
         voice.setText(R.string.bt_audio);
         voice.setTextSize(15);
         voice.setTypeface(Typeface.DEFAULT_BOLD);
@@ -220,18 +232,18 @@ public final class MainActivity extends Activity implements Session.Ui {
         showOutput();
 
         LinearLayout access = card(setup, 12);
-        TextView label = text("Mã phiên OpenAI", 15, INK, true);
-        access.addView(label);
+        accessTitle = text("OpenAI API key", 15, INK, true);
+        access.addView(accessTitle);
         token = new EditText(this);
         token.setId(R.id.token);
         token.setSaveEnabled(false);
-        label.setLabelFor(token.getId());
+        accessTitle.setLabelFor(token.getId());
         token.setSingleLine();
         token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         token.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_ACTION_DONE);
         token.setFilters(new InputFilter[]{new InputFilter.LengthFilter(4096)});
-        token.setHint("Dán mã tạm thời ek_…");
+        token.setHint("Dán API key sk-… hoặc mã ek_…");
         token.setHintTextColor(MUTED);
         token.setTextColor(INK);
         token.setTextSize(15);
@@ -239,15 +251,96 @@ public final class MainActivity extends Activity implements Session.Ui {
         token.setPadding(dp(12), dp(11), dp(12), dp(11));
         token.setMinHeight(dp(50));
         add(access, token, 9);
-        add(access, text("Tạo mã theo README. Ứng dụng không lưu mã và không nhận khóa API chính.",
-                13, MUTED, false), 7);
+        accessHint = text("", 13, MUTED, false);
+        add(access, accessHint, 7);
+        LinearLayout keyActions = row();
+        editKey = keyButton(R.id.edit_key, TEAL);
+        removeKey = keyButton(R.id.remove_key, RED);
+        keyActions.addView(editKey, flex());
+        keyActions.addView(removeKey, flex());
+        access.addView(keyActions);
+        editKey.setOnClickListener(v -> {
+            boolean edit = token.getVisibility() != View.VISIBLE;
+            token.setText("");
+            warning.setVisibility(View.GONE);
+            renderAccess(edit);
+            if (edit) token.requestFocus();
+            else page.requestFocus();
+        });
+        removeKey.setText("Xóa khóa");
+        removeKey.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("Xóa API key trên máy này?")
+                .setMessage("Khóa vẫn còn hiệu lực trên OpenAI. Lần dịch sau bạn cần nhập lại khóa hoặc mã phiên.")
+                .setNegativeButton("Hủy", null)
+                .setPositiveButton("Xóa khóa", (dialog, which) -> deleteSavedKey())
+                .show());
+        renderAccess(false);
         consent = new CheckBox(this);
+        consent.setId(R.id.consent);
+        consent.setSaveEnabled(false);
         consent.setText(R.string.consent);
         consent.setTextSize(14);
         consent.setTextColor(INK);
         consent.setPadding(dp(7), dp(7), dp(4), dp(7));
         consent.setMinHeight(dp(48));
         add(setup, consent, 7);
+    }
+
+    private Button keyButton(int id, int color) {
+        Button button = new Button(this, null, android.R.attr.borderlessButtonStyle);
+        button.setId(id);
+        button.setAllCaps(false);
+        button.setTextColor(color);
+        button.setTextSize(14);
+        button.setMinHeight(dp(48));
+        return button;
+    }
+
+    private void renderAccess(boolean edit) {
+        boolean saved = vault.hasSavedKey();
+        boolean useSaved = saved && !edit;
+        if (useSaved) token.setText("");
+        accessTitle.setText(useSaved ? "Đã lưu API key OpenAI" : "OpenAI API key");
+        accessTitle.setTextColor(useSaved ? TEAL : INK);
+        token.setVisibility(useSaved ? View.GONE : View.VISIBLE);
+        editKey.setVisibility(saved ? View.VISIBLE : View.GONE);
+        editKey.setText(edit ? "Hủy thay đổi" : "Đổi khóa");
+        removeKey.setVisibility(useSaved ? View.VISIBLE : View.GONE);
+        if (useSaved) {
+            accessHint.setText("Khóa được mã hóa trên máy. Ứng dụng tự lấy mã phiên mới mỗi lần bắt đầu dịch.");
+        } else if (saved) {
+            accessHint.setText("Khóa mới sẽ thay khóa cũ sau khi xác thực. Dùng mã ek_ để dịch một lần với mã riêng.");
+        } else {
+            accessHint.setText("Khi bắt đầu dịch, ứng dụng sẽ xác thực và lưu API key đã mã hóa trên máy. Mã ek_ chỉ dùng cho lần này.");
+        }
+    }
+
+    private void deleteSavedKey() {
+        if (deletingKey || live != null || isDestroyed()) return;
+        deletingKey = true;
+        token.setText("");
+        action.setEnabled(false);
+        editKey.setEnabled(false);
+        removeKey.setEnabled(false);
+        warning.setVisibility(View.GONE);
+        worker.execute(() -> {
+            boolean failed = false;
+            try {
+                vault.clear();
+            } catch (IOException | GeneralSecurityException | RuntimeException e) {
+                failed = true;
+            }
+            boolean showFailure = failed;
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                deletingKey = false;
+                action.setEnabled(true);
+                editKey.setEnabled(true);
+                removeKey.setEnabled(true);
+                renderAccess(false);
+                if (showFailure) warn("Không thể xóa khóa trên máy. Hãy thử lại.");
+            });
+        });
     }
 
     private void showOutput() {
@@ -257,11 +350,13 @@ public final class MainActivity extends Activity implements Session.Ui {
     }
 
     private void requestStart() {
-        String key = token.getText().toString().trim();
-        if (!key.startsWith("ek_") || key.length() < 8 || key.matches(".*\\s+.*")) {
+        if (deletingKey || !resumed) return;
+        boolean useSaved = token.getVisibility() == View.GONE;
+        String key = useSaved ? null : token.getText().toString().trim();
+        if (!useSaved && !TranslationToken.validApiKey(key) && !TranslationToken.validToken(key)) {
             token.setText("");
             token.requestFocus();
-            warn("Hãy dán mã tạm thời ek_… mới. Không nhập khóa API chính.");
+            warn("Hãy nhập API key OpenAI bắt đầu bằng sk- hoặc mã phiên ek_ hợp lệ.");
             return;
         }
         if (!consent.isChecked()) {
@@ -278,7 +373,6 @@ public final class MainActivity extends Activity implements Session.Ui {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, PERMISSION_MIC);
             return;
         }
-        if (!resumed) return;
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(token.getWindowToken(), 0);
         token.setText("");
         token.clearFocus();
@@ -286,7 +380,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         int selected = index(mode);
         showLive(index(source), selected, voice.isChecked());
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        running = new Session(this, worker, this, voice.isChecked());
+        running = new Session(this, worker, this, voice.isChecked(), vault, new TranslationToken(this));
         running.begin(key, index(source), selected, voice.isChecked());
     }
 
@@ -321,7 +415,9 @@ public final class MainActivity extends Activity implements Session.Ui {
     @Override protected void onStop() {
         pendingPermission = false;
         token.setText("");
-        reset();
+        consent.setChecked(false);
+        if (live == null) renderAccess(false);
+        else reset();
         super.onStop();
     }
 
@@ -400,6 +496,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         statusTitle = null;
         statusDetail = null;
         consent.setChecked(false);
+        renderAccess(false);
         setup.setVisibility(View.VISIBLE);
         button("Bắt đầu dịch", TEAL);
         scroll.scrollTo(0, 0);

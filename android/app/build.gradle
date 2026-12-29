@@ -12,8 +12,8 @@ android {
         applicationId 'vn.orggem.interpret'
         minSdk 28
         targetSdk 35
-        versionCode 1
-        versionName '0.1.0'
+        versionCode 2
+        versionName '0.2.0'
         ndk {
             abiFilters 'arm64-v8a'
         }
@@ -38,6 +38,14 @@ android {
     }
 }
 
+// Share only the public translation settings with the CLI, never the scripts.
+def sessionAssets = layout.buildDirectory.dir('generated/sessionAssets')
+def copySessionConfig = tasks.register('copySessionConfig', Sync) {
+    from rootProject.file('../scripts/session.json')
+    into sessionAssets
+}
+android.sourceSets.main.assets.srcDir(sessionAssets)
+
 // Fail during packaging instead of crashing when Android first loads JNI.
 def nativeFiles = [
     'jniLibs/arm64-v8a/libinterpreter.so',
@@ -59,7 +67,7 @@ def verifyNative = tasks.register('verifyNative') {
 }
 
 tasks.named('preBuild').configure {
-    dependsOn(verifyNative)
+    dependsOn(verifyNative, copySessionConfig)
 }
 
 dependencies {

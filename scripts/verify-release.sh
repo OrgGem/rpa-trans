@@ -65,6 +65,8 @@ onText(IZLjava/lang/String;)V callback
 onVoice([B)V callback
 METHODS
 
+config="$(cd "$(dirname "$0")" && pwd)/session.json"
+unzip -p "$apk" assets/session.json | cmp -s "$config" - || fail 'Missing or incorrect session configuration.'
 for model in camp.onnx enroll.onnx chunk_int8.onnx; do
   [[ -s $assets/$model ]] || fail "Missing original model: $model"
   unzip -p "$apk" "assets/$model" | cmp -s "$assets/$model" - || fail "Model mismatch: $model"

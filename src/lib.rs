@@ -1,4 +1,4 @@
-//! RPA Trans: only UI and device I/O live on the Android side of JNI.
+//! RPA Trans: Android handles the UI, device I/O and the API key exchange.
 mod bridge;
 #[cfg(any(target_os = "android", feature = "host-models"))]
 mod isolate;
@@ -55,7 +55,7 @@ impl Options {
             || !secret.starts_with("ek_")
             || !secret.bytes().all(|b| b.is_ascii_graphic())
         {
-            return Err("Cần mã phiên ek_ còn hạn. Không nhập API key.");
+            return Err("Mã phiên không hợp lệ. Hãy bắt đầu dịch lại.");
         }
         let source = match source {
             0 => Source::Auto,

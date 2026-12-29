@@ -3,11 +3,15 @@ package vn.orggem.interpret;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.os.Looper;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.CheckBox;
+import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.RadioGroup;
 import android.widget.TextView;
@@ -84,13 +88,64 @@ public class MainActivityTest {
         assertFalse(token.isSaveEnabled());
         View action = activity.findViewById(R.id.action);
         TextView warning = activity.findViewById(R.id.warning);
-        token.setText("sk-rejected");
+        token.setText("sk-bad header");
         action.performClick();
         assertEquals("", token.getText().toString());
         assertTrue(warning.getText().toString().contains("ek_"));
+        token.setText("sk-proj-test-only");
+        action.performClick();
+        assertTrue(warning.getText().toString().contains("đồng ý"));
+        assertFalse(new ApiKeyVault(activity).hasSavedKey());
         token.setText("ek_simulated");
         action.performClick();
         assertTrue(warning.getText().toString().contains("đồng ý"));
+    }
+
+    @Test public void deniedMicrophoneDoesNotSaveOrStartAndLeavingClearsSecrets() {
+        MainActivity activity = launch();
+        shadowOf(activity.getApplication()).denyPermissions(Manifest.permission.RECORD_AUDIO);
+        EditText token = activity.findViewById(R.id.token);
+        token.setText("sk-proj-test-only");
+        CheckBox consent = activity.findViewById(R.id.consent);
+        assertFalse(consent.isSaveEnabled());
+        consent.setChecked(true);
+        ((CompoundButton) activity.findViewById(R.id.voice)).setChecked(false);
+        activity.findViewById(R.id.action).performClick();
+        var request = shadowOf(activity).getLastRequestedPermission();
+        assertNotNull(request);
+        activity.onRequestPermissionsResult(request.requestCode, request.requestedPermissions,
+                new int[]{PackageManager.PERMISSION_DENIED});
+        assertFalse(new ApiKeyVault(activity).hasSavedKey());
+        assertTrue(((TextView) activity.findViewById(R.id.warning)).getText().toString().contains("micrô"));
+        activity.onStop();
+        assertEquals("", token.getText().toString());
+        assertFalse(consent.isChecked());
+    }
+
+    @Test public void savedKeyNeverPrefillsTheEditorAndEditCanBeCancelled() throws IOException {
+        MainActivity activity = launch();
+        File file = new File(activity.getNoBackupFilesDir(), "openai-v1.gcm");
+        // A placeholder is sufficient. Rendering never decrypts the file.
+        assertTrue(file.createNewFile());
+        try {
+            activity.onStop();
+            EditText token = activity.findViewById(R.id.token);
+            View change = activity.findViewById(R.id.edit_key);
+            View remove = activity.findViewById(R.id.remove_key);
+            assertEquals(View.GONE, token.getVisibility());
+            assertEquals(View.VISIBLE, remove.getVisibility());
+            capture(activity, "saved");
+            change.performClick();
+            assertEquals(View.VISIBLE, token.getVisibility());
+            assertEquals("", token.getText().toString());
+            token.setText("sk-proj-unsaved");
+            change.performClick();
+            assertEquals("", token.getText().toString());
+            assertEquals(View.GONE, token.getVisibility());
+            assertTrue(file.exists());
+        } finally {
+            assertTrue(file.delete());
+        }
     }
 
     @Test public void captionsRemainSeparateAndOldCallbacksAreDiscarded() throws IOException {

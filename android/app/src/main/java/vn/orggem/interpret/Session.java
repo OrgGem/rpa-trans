@@ -9,6 +9,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.security.GeneralSecurityException;
 import java.util.concurrent.Executor;
 
 /** The main thread controls lifetime. Each callback captures this particular session. */
@@ -23,34 +24,85 @@ final class Session implements AutoCloseable, Engine.Listener, PhoneAudio.Listen
     private final Executor worker;
     private final Ui ui;
     private final PhoneAudio audio;
+    private final ApiKeyVault vault;
+    private final TranslationToken exchange;
     private volatile boolean closed;
     private boolean audioRequested;
     private Engine engine;
     private long id;
 
     Session(Context context, Executor worker, Ui ui, boolean voice) {
+        this(context, worker, ui, voice, new ApiKeyVault(context), new TranslationToken(context));
+    }
+
+    Session(Context context, Executor worker, Ui ui, boolean voice,
+            ApiKeyVault vault, TranslationToken exchange) {
         this.app = context.getApplicationContext();
         this.worker = worker;
         this.ui = ui;
         this.audio = new PhoneAudio(app, voice, this);
+        this.vault = vault;
+        this.exchange = exchange;
     }
 
     // All start/stop work is serialized, even if Rust signals readiness before start returns.
-    void begin(String token, int source, int mode, boolean voice) {
+    void begin(String credential, int source, int mode, boolean voice) {
         worker.execute(() -> {
             if (closed) return;
             try {
                 String directory = prepareModels(mode);
                 if (closed) return;
+                String token = tokenForStart(credential);
+                if (closed || token == null) return;
                 engine = new Engine(this);
                 id = engine.start(token, source, mode, voice, directory);
-                if (id <= 0) onStatus(2, "Không thể mở phiên. Hãy kiểm tra mã tạm thời.");
+                if (id <= 0) onStatus(2, "Không thể mở phiên dịch. Hãy thử lại.");
             } catch (IOException ex) {
                 onStatus(2, "Không thể chuẩn bị mô hình giọng nói. Hãy kiểm tra bộ nhớ trống.");
             } catch (LinkageError | RuntimeException ex) {
                 onStatus(2, "Không tải được bộ dịch. Hãy kiểm tra bản cài đặt.");
             }
         });
+    }
+
+    // Null explicitly selects the saved key. A pasted ek_ never reads or replaces it.
+    // This runs on the session worker before JNI or microphone capture.
+    String tokenForStart(String credential) {
+        if (closed) return null;
+        if (TranslationToken.validToken(credential)) return credential;
+        onStatus(1, "Đang lấy mã phiên từ OpenAI…");
+        String key;
+        try {
+            key = credential == null ? vault.read() : credential;
+        } catch (IOException | GeneralSecurityException | RuntimeException e) {
+            onStatus(2, "Không đọc được khóa đã lưu. Hãy xóa khóa trên máy rồi nhập lại.");
+            return null;
+        }
+        if (closed) return null;
+        String token;
+        try {
+            token = exchange.mint(key);
+        } catch (TranslationToken.Failure e) {
+            onStatus(2, e.getMessage());
+            return null;
+        } catch (IOException | RuntimeException e) {
+            onStatus(2, "Không lấy được mã phiên. Hãy kiểm tra kết nối và thử lại.");
+            return null;
+        }
+        if (closed) return null;
+        if (!TranslationToken.validToken(token)) {
+            onStatus(2, "OpenAI không trả về mã phiên hợp lệ.");
+            return null;
+        }
+        if (credential != null) {
+            try {
+                vault.save(key);
+            } catch (IOException | GeneralSecurityException | RuntimeException e) {
+                onStatus(2, "Không lưu được khóa bằng Android Keystore. Hãy thử lại hoặc dùng mã ek_ tạm thời.");
+                return null;
+            }
+        }
+        return closed ? null : token;
     }
 
     // Compressed assets cannot be opened with openFd(). Only expand the files
@@ -134,6 +186,7 @@ final class Session implements AutoCloseable, Engine.Listener, PhoneAudio.Listen
     @Override public void close() {
         if (closed) return;
         closed = true;
+        exchange.cancel();
         audio.close();
         main.removeCallbacksAndMessages(null);
         worker.execute(() -> {

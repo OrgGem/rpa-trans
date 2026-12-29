@@ -2,6 +2,10 @@
     <item type="id" name="source"/>
     <item type="id" name="mode"/>
     <item type="id" name="token"/>
+    <item type="id" name="edit_key"/>
+    <item type="id" name="remove_key"/>
+    <item type="id" name="consent"/>
+    <item type="id" name="voice"/>
     <item type="id" name="action"/>
     <item type="id" name="warning"/>
     <item type="id" name="filter_hint"/>
