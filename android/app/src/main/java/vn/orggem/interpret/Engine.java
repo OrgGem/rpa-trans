@@ -21,6 +21,7 @@ final class Engine {
     native long start(String token, int source, int mode, boolean voice, String modelDir);
     native boolean push(long id, byte[] frame);
     native void stop(long id);
+    static native int pcmLevel(byte[] frame);
 
     void onStatus(int code, String message) { listener.onStatus(code, message); }
     void onText(int speaker, boolean original, String delta) {

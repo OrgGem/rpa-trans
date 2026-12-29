@@ -50,7 +50,10 @@ public final class MainActivity extends Activity implements Session.Ui {
     private static final int PALE = 0xFFE0F5EC, LINE = 0xFFDCE5E5, RED = 0xFFAD343C;
     private static final int[] COLORS = {TEAL, 0xFF6850A0, 0xFF9B4C18};
     private static final String[] LANG = {"Tự động", "Tiếng Anh", "Tiếng Trung"};
-    private static final String[] MODE = {"Dịch nhanh", "Nói lần lượt", "Nói cùng lúc"};
+    // Session and the native engine use stable method IDs independent of display order.
+    private static final int ULTRA = Session.ULTRA;
+    private static final int[] MODE_ORDER = {ULTRA, 0, 1, 2};
+    private static final String[] MODE = {"Dịch nhanh", "Nói lần lượt", "Nói cùng lúc", "Ultra Live"};
     private static final int WRAP = LinearLayout.LayoutParams.WRAP_CONTENT;
     private static final int FILL = LinearLayout.LayoutParams.MATCH_PARENT;
     private static final int PERMISSION_MIC = 17;
@@ -59,7 +62,7 @@ public final class MainActivity extends Activity implements Session.Ui {
     private ScrollView scroll;
     private LinearLayout page, setup, live;
     private RadioGroup source, mode;
-    private TextView warning, cost, filterHint, voiceHint, statusTitle, statusDetail;
+    private TextView warning, cost, filterHint, voiceHint, statusTitle, statusDetail, latency;
     private EditText token;
     private ApiKeyVault vault;
     private TextView accessTitle, accessHint;
@@ -148,7 +151,37 @@ public final class MainActivity extends Activity implements Session.Ui {
 
     private void buildSetup() {
         LinearLayout settings = card(setup, 18);
-        settings.addView(text("Ngôn ngữ nghe", 15, INK, true));
+        settings.addView(text("Chế độ dịch", 15, INK, true));
+        mode = new RadioGroup(this);
+        mode.setId(R.id.mode);
+        String[] details = {"Có thể lọc tiếng Anh hoặc tiếng Trung.",
+                "Tự phân biệt tối đa 3 người thay phiên nói.",
+                "Thử nghiệm với 3 người, mỗi người nói mẫu 4 giây.",
+                "Dịch khi đang nghe, tự nhận ngôn ngữ."};
+        for (int method : MODE_ORDER) {
+            RadioButton option = new RadioButton(this);
+            option.setId(View.generateViewId());
+            option.setTextSize(15);
+            option.setTextColor(INK);
+            option.setPadding(dp(6), dp(9), dp(7), dp(9));
+            option.setMinHeight(dp(56));
+            StateListDrawable background = new StateListDrawable();
+            background.addState(new int[]{android.R.attr.state_checked}, shape(0xFFEEF9F5, 12, 0));
+            option.setBackground(new RippleDrawable(ColorStateList.valueOf(0x18006E61), background, null));
+            String title = method == ULTRA ? "Ultra Live  ·  WebRTC" : MODE[method];
+            SpannableString label = new SpannableString(title + "\n" + details[method]);
+            int end = title.length();
+            int flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
+            label.setSpan(new StyleSpan(Typeface.BOLD), 0, end, flags);
+            label.setSpan(new RelativeSizeSpan(0.88f), end, label.length(), flags);
+            label.setSpan(new ForegroundColorSpan(MUTED), end, label.length(), flags);
+            option.setText(label);
+            mode.addView(option, FILL, WRAP);
+        }
+        add(settings, mode, 9);
+
+        TextView sourceTitle = text("Ngôn ngữ nghe", 15, INK, true);
+        add(settings, sourceTitle, 12);
         source = new RadioGroup(this);
         source.setId(R.id.source);
         source.setOrientation(LinearLayout.HORIZONTAL);
@@ -172,43 +205,23 @@ public final class MainActivity extends Activity implements Session.Ui {
             source.addView(option, new RadioGroup.LayoutParams(0, WRAP, 1));
         }
         add(settings, source, 10);
-        filterHint = text("Lọc theo phụ đề gốc, có thể nhận nhầm ngôn ngữ.", 13, MUTED, false);
+        filterHint = text("Lọc theo phụ đề gốc có thể làm bản dịch đến chậm hoặc bỏ sót lời.", 13, MUTED, false);
         filterHint.setId(R.id.filter_hint);
         add(settings, filterHint, 7);
         source.setOnCheckedChangeListener((g, id) -> filterHint.setVisibility(
-                index(source) == 0 ? View.GONE : View.VISIBLE));
+                source.getVisibility() == View.GONE || index(source) == 0 ? View.GONE : View.VISIBLE));
         source.check(source.getChildAt(0).getId());
-
-        add(settings, text("Cách trò chuyện", 15, INK, true), 18);
-        mode = new RadioGroup(this);
-        mode.setId(R.id.mode);
-        String[] details = {"Một luồng dịch, giọng AI thay đổi theo người nói.",
-                "Tự phân biệt tối đa 3 người khi thay phiên nói.",
-                "Thử nghiệm với 3 người. Mỗi người nói mẫu 4 giây trước khi dịch."};
-        for (int i = 0; i < MODE.length; i++) {
-            RadioButton option = new RadioButton(this);
-            option.setId(View.generateViewId());
-            option.setTextSize(15);
-            option.setTextColor(INK);
-            option.setPadding(dp(8), dp(8), 0, dp(8));
-            option.setMinHeight(dp(52));
-            SpannableString label = new SpannableString(MODE[i] + "\n" + details[i]);
-            int end = MODE[i].length();
-            int flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE;
-            label.setSpan(new StyleSpan(Typeface.BOLD), 0, end, flags);
-            label.setSpan(new RelativeSizeSpan(0.88f), end, label.length(), flags);
-            label.setSpan(new ForegroundColorSpan(MUTED), end, label.length(), flags);
-            option.setText(label);
-            mode.addView(option, FILL, WRAP);
-        }
-        add(settings, mode, 5);
         cost = text("", 13, TEAL, true);
         cost.setId(R.id.cost);
         cost.setPadding(dp(10), dp(8), dp(10), dp(8));
         cost.setBackground(shape(PALE, 9, 0));
-        add(settings, cost, 5);
+        add(settings, cost, 10);
         mode.setOnCheckedChangeListener((group, id) -> {
-            boolean multi = index(mode) != 0;
+            boolean ultra = selectedMode() == ULTRA;
+            sourceTitle.setVisibility(ultra ? View.GONE : View.VISIBLE);
+            source.setVisibility(ultra ? View.GONE : View.VISIBLE);
+            filterHint.setVisibility(selectedSource() == 0 ? View.GONE : View.VISIBLE);
+            boolean multi = multiSpeaker(selectedMode());
             cost.setText(multi ? "3 phiên OpenAI đồng thời, tính phí riêng từng phiên."
                     : "1 phiên OpenAI có tính phí.");
             cost.setTextColor(multi ? 0xFF874914 : TEAL);
@@ -340,8 +353,21 @@ public final class MainActivity extends Activity implements Session.Ui {
 
     private void showOutput() {
         voiceHint.setText(voice.isChecked()
-                ? "Giọng dịch kèm phụ đề. Chọn tai nghe làm đầu ra đa phương tiện."
-                : "Chỉ hiện phụ đề. Không phát qua loa điện thoại.");
+                ? "Chọn tai nghe Bluetooth làm đầu ra đa phương tiện trước khi dịch."
+                : "Chỉ hiện phụ đề. Để nghe, hãy kết nối tai nghe rồi bật giọng AI.");
+    }
+
+    int selectedMode() {
+        int row = index(mode);
+        return row < 0 ? ULTRA : MODE_ORDER[row];
+    }
+
+    int selectedSource() {
+        return selectedMode() == ULTRA ? 0 : Math.max(0, index(source));
+    }
+
+    private static boolean multiSpeaker(int method) {
+        return method == 1 || method == 2;
     }
 
     private void requestStart() {
@@ -372,11 +398,12 @@ public final class MainActivity extends Activity implements Session.Ui {
         token.setText("");
         token.clearFocus();
         warning.setVisibility(View.GONE);
-        int selected = index(mode);
-        showLive(index(source), selected, voice.isChecked());
+        int selected = selectedMode();
+        int language = selectedSource();
+        showLive(language, selected, voice.isChecked());
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         running = new Session(this, worker, this, voice.isChecked(), vault, new TranslationToken(this));
-        running.begin(key, index(source), selected, voice.isChecked());
+        running.begin(key, language, selected, voice.isChecked());
     }
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
@@ -442,15 +469,24 @@ public final class MainActivity extends Activity implements Session.Ui {
         clock.setTypeface(Typeface.MONOSPACE);
         line.addView(clock);
         hero.addView(line);
-        statusDetail = text("Đang mở phiên dịch…", 20, Color.WHITE, true);
+        statusDetail = text(method == ULTRA ? "Đang mở Ultra Live…" : "Đang mở phiên dịch…",
+                20, Color.WHITE, true);
         statusDetail.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(hero, statusDetail, 14);
         add(hero, text(LANG[language] + "   ·   " + MODE[method] + "   ·   "
                 + (speak ? "Bluetooth" : "Phụ đề"), 13, 0xFFCEEAE8, false), 14);
         clock.setBase(SystemClock.elapsedRealtime());
         clock.start();
-        captions = new Caption[method == 0 ? 1 : 3];
+        captions = new Caption[multiSpeaker(method) ? 3 : 1];
         for (int i = 0; i < captions.length; i++) captions[i] = new Caption(i);
+        if (method == ULTRA) {
+            LinearLayout stats = card(live, 12);
+            stats.addView(text("Độ trễ WebRTC", 15, TEAL, true));
+            latency = text("Đang chờ số liệu…", 14, MUTED, false);
+            latency.setId(R.id.latency);
+            latency.setLineSpacing(dp(3), 1);
+            add(stats, latency, 8);
+        }
         add(live, text("Giữ ứng dụng ở phía trước để tiếp tục dịch. Rời ứng dụng sẽ dừng micrô và xóa phụ đề.",
                 13, MUTED, false), 14);
         button("Dừng dịch", RED);
@@ -458,8 +494,10 @@ public final class MainActivity extends Activity implements Session.Ui {
     }
 
     @Override public void status(int code, String message) {
+        if (live == null) return;
         if (code == 2) {
-            endSession(message);
+            endSession(message == null || message.isEmpty()
+                    ? "Không mở được phiên dịch. Hãy kiểm tra mạng và thử lại." : message);
             return;
         }
         if (code == 3) statusTitle.setText(R.string.connected);
@@ -468,14 +506,19 @@ public final class MainActivity extends Activity implements Session.Ui {
     }
 
     @Override public void transcript(int speaker, boolean original, String delta) {
-        if (speaker >= 0 && speaker < captions.length) captions[speaker].append(original, delta);
+        if (captions != null && speaker >= 0 && speaker < captions.length) captions[speaker].append(original, delta);
+    }
+
+    @Override public void metrics(String details) {
+        if (latency != null && details != null && !details.isEmpty()) latency.setText(details);
     }
 
     private void endSession(String message) {
-        running.close();
+        if (running != null) running.close();
         running = null;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         clock.stop();
+        latency = null;
         statusTitle.setText(R.string.stopped);
         statusDetail.setText(message == null ? "Phiên dịch đã kết thúc" : message);
         button("Xóa phụ đề và quay lại", TEAL);
@@ -490,6 +533,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         clock = null;
         statusTitle = null;
         statusDetail = null;
+        latency = null;
         consent.setChecked(false);
         renderAccess(false);
         setup.setVisibility(View.VISIBLE);

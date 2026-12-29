@@ -69,15 +69,75 @@ public class MainActivityTest {
         View hint = activity.findViewById(R.id.filter_hint);
         assertEquals(source.getChildAt(0).getId(), source.getCheckedRadioButtonId());
         assertEquals(mode.getChildAt(0).getId(), mode.getCheckedRadioButtonId());
+        assertEquals(3, activity.selectedMode());
+        assertEquals(0, activity.selectedSource());
+        assertEquals(View.GONE, source.getVisibility());
         assertEquals(View.GONE, hint.getVisibility());
         assertTrue(cost.getText().toString().startsWith("1 phiên"));
         capture(activity, "setup");
+        mode.getChildAt(1).performClick();
+        assertEquals(0, activity.selectedMode());
+        assertEquals(View.VISIBLE, source.getVisibility());
+        assertTrue(cost.getText().toString().startsWith("1 phiên"));
         for (int i = 1; i <= 2; i++) {
             source.getChildAt(i).performClick();
-            mode.getChildAt(i).performClick();
+            mode.getChildAt(i + 1).performClick();
+            assertEquals(i, activity.selectedMode());
+            assertEquals(i, activity.selectedSource());
             assertEquals(View.VISIBLE, hint.getVisibility());
             assertTrue(cost.getText().toString().startsWith("3 phiên"));
         }
+        mode.getChildAt(0).performClick();
+        assertEquals(3, activity.selectedMode());
+        assertEquals(0, activity.selectedSource());
+        assertEquals(View.GONE, source.getVisibility());
+        assertEquals(View.GONE, hint.getVisibility());
+        assertTrue(cost.getText().toString().startsWith("1 phiên"));
+        mode.getChildAt(1).performClick();
+        assertEquals(2, activity.selectedSource());
+        assertEquals(View.VISIBLE, hint.getVisibility());
+    }
+
+    @Test public void ultraShowsIncomingTranslationBeforeSourceTextAndClearsMetrics() throws IOException {
+        MainActivity activity = launch();
+        activity.showLive(0, 3, true);
+        TextView metrics = activity.findViewById(R.id.latency);
+        assertNotNull(metrics);
+        activity.status(3, "Đang dịch trực tiếp");
+        String translation = "Cuộc họp bắt đầu lúc chín giờ. Mình gặp nhau ở cửa chính nhé.";
+        activity.transcript(0, false, translation);
+        assertEquals(1, find(activity, translation).size());
+        activity.transcript(1, false, "Unused lane");
+        assertTrue(find(activity, "Unused lane").isEmpty());
+        activity.transcript(0, true, "The meeting starts at nine. Let’s meet at the main entrance.");
+        String sample = "RTT 86 ms   ·   Bộ đệm 32 ms\nGiọng đầu tiên 1,4 s\nSố liệu minh họa";
+        activity.metrics(sample);
+        assertEquals(sample, metrics.getText().toString());
+        capture(activity, "ultra");
+        activity.onStop();
+        activity.metrics("Late");
+        assertNull(activity.findViewById(R.id.latency));
+        assertTrue(find(activity, translation).isEmpty());
+        activity.showLive(0, 0, false);
+        activity.metrics("Ignored");
+        assertNull(activity.findViewById(R.id.latency));
+        assertTrue(find(activity, "Ignored").isEmpty());
+    }
+
+    @Test public void ultraDeclinesVoiceWithoutHeadphonesAndStillAllowsCaptions() {
+        MainActivity activity = launch();
+        shadowOf(activity.getApplication()).denyPermissions(Manifest.permission.RECORD_AUDIO);
+        ((EditText) activity.findViewById(R.id.token)).setText("ek_simulated");
+        ((CheckBox) activity.findViewById(R.id.consent)).setChecked(true);
+        CompoundButton voice = activity.findViewById(R.id.voice);
+        voice.setChecked(true);
+        activity.findViewById(R.id.action).performClick();
+        assertTrue(((TextView) activity.findViewById(R.id.warning))
+                .getText().toString().contains("tai nghe Bluetooth"));
+        assertNull(shadowOf(activity).getLastRequestedPermission());
+        voice.setChecked(false);
+        activity.findViewById(R.id.action).performClick();
+        assertNotNull(shadowOf(activity).getLastRequestedPermission());
     }
 
     @Test public void credentialsAndConsentAreCheckedBeforeRecording() {

@@ -5,6 +5,7 @@ Apache-2.0.txt chứa giấy phép của các mô hình nhận diện và tách 
 Native.txt liệt kê thư viện gốc và nơi tải mã nguồn.
 ONNXRuntime-ThirdPartyNotices.txt chứa thông báo do Microsoft cung cấp.
 Rust.txt liệt kê các thư viện Rust của bản Android.
+WebRTC.txt chứa giấy phép SDK Android WebRTC và các thành phần đi kèm.
 
 Các giấy phép gốc được giữ bằng tiếng Anh. Gói ứng dụng không chứa
 các bản thu âm minh họa được nhắc tới trong thông báo của VoxLock.

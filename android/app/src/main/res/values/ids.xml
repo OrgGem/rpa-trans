@@ -10,4 +10,5 @@
     <item type="id" name="warning"/>
     <item type="id" name="filter_hint"/>
     <item type="id" name="cost"/>
+    <item type="id" name="latency"/>
 </resources>

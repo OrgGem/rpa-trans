@@ -6,3 +6,7 @@
     void onText(int,boolean,java.lang.String);
     void onVoice(byte[]);
 }
+
+# libjingle uses runtime JNI registration. RtcAudio also verifies the devices
+# of the SDK's private AudioRecord and AudioTrack before enabling the route.
+-keep class org.webrtc.** { *; }

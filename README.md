@@ -4,25 +4,25 @@ Nghe hội thoại qua micrô điện thoại, đọc phụ đề song ngữ và
 
 <p>
   <img src="docs/setup.png" alt="Nhập API key và chọn chế độ dịch" width="260">
-  <img src="docs/saved.png" alt="Trạng thái đã lưu khóa cùng nút đổi và xóa" width="260">
+  <img src="docs/ultra.png" alt="Phụ đề trực tiếp và độ trễ WebRTC" width="260">
   <img src="docs/live.png" alt="Ví dụ phụ đề riêng của ba người nói" width="260">
 </p>
 
-*Ảnh giao diện mô phỏng trên Android 15 với câu thoại mẫu.*
+*Ảnh giao diện mô phỏng trên Android 15 với câu thoại và số đo minh họa.*
 
 ## Dùng thử
 
-1. Cài APK release đã ký. Nếu đang dùng bản debug, hãy gỡ bản đó trước khi cài release vì hai bản dùng khóa ký khác nhau. Gỡ ứng dụng sẽ xóa dữ liệu cục bộ. Các bản cập nhật release cần dùng lại cùng khóa ký.
+1. Nếu đang dùng bản release 0.2.0 có cùng chữ ký, cài đè bản 0.3.0 để giữ API key đã lưu. Nếu đang dùng bản debug, hãy gỡ bản đó trước khi cài release vì hai bản dùng khóa ký khác nhau. Gỡ ứng dụng sẽ xóa dữ liệu cục bộ. Các bản cập nhật release cần dùng lại cùng khóa ký.
 2. Kết nối tai nghe và chọn tai nghe làm **đầu ra đa phương tiện** trên Android. Kiểm tra tên thiết bị vì cả loa Bluetooth và hệ thống trên xe cũng có thể dùng A2DP. Có thể tắt **Giọng AI qua Bluetooth** để chỉ xem chữ.
-3. Trên điện thoại cá nhân, dán [API key của dự án OpenAI](https://platform.openai.com/api-keys) bắt đầu bằng `sk-` vào ô **OpenAI API key**. Bạn cũng có thể [tạo mã tạm thời](#ma-phien) và dán `ek_…` để dùng một lần. Khởi đầu với **Tự động** và **Dịch nhanh**.
-4. Xin sự đồng ý của những người tham gia, đánh dấu xác nhận, nhấn **Bắt đầu dịch**, cấp quyền micrô. Nếu dùng API key, ứng dụng tự xin mã phiên mới từ OpenAI mỗi lần bắt đầu. Để điện thoại gần người nói. Giữ ứng dụng trên màn hình trong suốt phiên.
+3. Trên điện thoại cá nhân, dán [API key của dự án OpenAI](https://platform.openai.com/api-keys) bắt đầu bằng `sk-` vào ô **OpenAI API key**. Bạn cũng có thể [tạo mã tạm thời](#ma-phien) và dán `ek_…` để dùng một lần. Giữ chế độ mặc định **Ultra Live · WebRTC** và kiểm tra đã bật **Giọng AI qua Bluetooth**.
+4. Xin sự đồng ý của những người tham gia, đánh dấu xác nhận, nhấn **Bắt đầu dịch**, cấp quyền micrô. Nếu dùng API key, ứng dụng tự xin mã phiên mới từ OpenAI mỗi lần bắt đầu. Đợi dòng **Đang dịch trực tiếp** rồi đặt điện thoại gần người nói. Giữ ứng dụng trên màn hình trong suốt phiên.
 5. Chờ nghe hết câu cuối trước khi nhấn **Dừng dịch**. Nút này bỏ ngay phần đang chờ phát. Chọn **Xóa phụ đề và quay lại** để bắt đầu phiên mới.
 
 ## Quản lý API key trên điện thoại
 
-Từ bản 0.2.0, lần đầu OpenAI cấp mã phiên thành công, ứng dụng mã hóa API key bằng AES-256-GCM với khóa do [Android Keystore](https://developer.android.com/privacy-and-security/keystore) quản lý. Tệp mã hóa nằm trong thư mục riêng được loại khỏi bản sao lưu. Nếu lưu thất bại, ứng dụng báo lỗi và dừng phiên. Chỉ mã tạm thời `ek_…` đi vào bộ dịch Rust. Không ghi mã phiên ra đĩa.
+Từ bản 0.2.0, lần đầu OpenAI cấp mã phiên thành công, ứng dụng mã hóa API key bằng AES-256-GCM với khóa do [Android Keystore](https://developer.android.com/privacy-and-security/keystore) quản lý. Tệp mã hóa nằm trong thư mục riêng được loại khỏi bản sao lưu. Nếu lưu thất bại, ứng dụng báo lỗi và dừng phiên. Ứng dụng dùng mã tạm thời `ek_…` để mở kết nối WebRTC hoặc WebSocket. Không ghi mã phiên ra đĩa.
 
-- **Đã lưu API key OpenAI** cho biết có khóa trên máy. Không cần nhập lại khi mở ứng dụng. Mỗi lần nhấn **Bắt đầu dịch**, ứng dụng giải mã khóa trong bộ nhớ để gọi HTTPS trực tiếp đến OpenAI.
+- [**Đã lưu API key OpenAI**](docs/saved.png) cho biết có khóa trên máy. Không cần nhập lại khi mở ứng dụng. Mỗi lần nhấn **Bắt đầu dịch**, ứng dụng giải mã khóa trong bộ nhớ để gọi HTTPS trực tiếp đến OpenAI.
 - **Đổi khóa** mở ô nhập trống. Khóa cũ được giữ nếu OpenAI từ chối khóa mới. Dán `ek_…` tại đây để dùng riêng cho một lần dịch và giữ nguyên khóa đã lưu.
 - **Xóa khóa** xóa khóa mã hóa và tệp trên máy. Nếu bị mất máy hoặc nghi ngờ lộ khóa, hãy thu hồi API key tại [OpenAI](https://platform.openai.com/api-keys).
 
@@ -58,9 +58,18 @@ Cả hai script gọi [API cấp mã tạm thời](https://developers.openai.com
 
 | Chế độ | Cách hoạt động | Khi nào nên dùng |
 | --- | --- | --- |
-| Dịch nhanh | Một luồng âm thanh liên tục, một phiên dịch. Giọng AI thay đổi theo người nói. | Nghe một người, nghe giảng hoặc muốn giảm độ trễ. |
+| **Ultra Live** | Một phiên WebRTC. Nhận tiếng Việt qua kênh âm thanh và phụ đề qua kênh dữ liệu riêng. Tự nhận ngôn ngữ. | Ưu tiên nghe dịch khi người đối diện còn nói. |
+| Dịch nhanh | Một phiên WebSocket. Có bộ lọc ngôn ngữ dựa trên phụ đề gốc. | Khi cần chọn tiếng Anh hoặc tiếng Trung, hoặc mạng chặn WebRTC. |
 | Nói lần lượt | CAM++ trên máy phân nhóm tối đa ba người A, B, C. Mỗi nhóm có một phiên dịch riêng. | Hội thoại có khoảng nghỉ giữa lượt. Không cần đọc mẫu trước. |
 | Nói cùng lúc | VoxLock tách ba luồng trên máy rồi dịch bằng ba phiên riêng. | Thử nghiệm với đúng ba người đã đồng ý cho thu mẫu. Tốn CPU, RAM và pin. |
+
+**Ultra Live** truyền âm thanh liên tục đến `gpt-realtime-translate` và phát giọng dịch ngay khi WebRTC có âm thanh. Ứng dụng không chờ hết câu, phụ đề nguồn hay một bước đọc văn bản riêng. Mô hình vẫn có thể cần thêm ngữ cảnh trước khi dịch. Chế độ này dùng một luồng giọng chung, không tách riêng A, B, C. Khi WebRTC không kết nối được, bạn có thể tự chọn **Dịch nhanh**. Ứng dụng không tự mở thêm phiên.
+
+Bảng **Độ trễ WebRTC** cập nhật mỗi giây. Dấu … cho biết chưa đủ dữ liệu.
+
+- **RTT** đo thời gian khứ hồi trên đường truyền WebRTC.
+- **Bộ đệm** là thời gian trung bình các mẫu âm thanh đợi trong bộ đệm WebRTC giữa hai lần đo.
+- **Giọng đầu tiên** ước tính từ lúc micrô thu tín hiệu rõ đầu tiên đến khi WebRTC chuyển âm thanh dịch đầu tiên cho Android phát. Nhiễu có thể làm lệch phép đo. Chỉ số này không tính phần trễ trong tai nghe Bluetooth.
 
 **Hai chế độ nhóm mở ba phiên OpenAI tính phí riêng**, kể cả khi chỉ một người nói. Ba người có phụ đề riêng. Khi nhiều bản dịch về cùng lúc, ứng dụng xếp hàng để phát lần lượt qua tai nghe. Thứ tự nghe có thể khác thứ tự bắt đầu câu. Nếu tồn đọng quá nhiều, app sẽ báo lỗi và dừng. Tham khảo [giá của model dịch](https://developers.openai.com/api/docs/models/gpt-realtime-translate) và phí nhận dạng phụ đề nguồn.
 
@@ -68,10 +77,10 @@ Cả hai script gọi [API cấp mã tạm thời](https://developers.openai.com
 
 ## Giới hạn cần biết
 
-- **Ngôn ngữ.** OpenAI tự nhận dạng nguồn. **Tiếng Anh** và **Tiếng Trung** lọc kết quả trên điện thoại dựa vào phụ đề gốc. Âm thanh vẫn được gửi để xử lý. Tên riêng, câu quá ngắn, chữ Hán dùng trong ngôn ngữ khác và đổi ngôn ngữ giữa câu có thể làm lọc nhầm hoặc bỏ sót. Chọn **Tự động** khi hội thoại trộn nhiều tiếng.
+- **Ngôn ngữ.** OpenAI tự nhận dạng nguồn. Ở ba chế độ ngoài Ultra Live, **Tiếng Anh** và **Tiếng Trung** lọc kết quả trên điện thoại dựa vào phụ đề gốc. Âm thanh vẫn được gửi để xử lý. Tên riêng, câu quá ngắn, chữ Hán dùng trong ngôn ngữ khác và đổi ngôn ngữ giữa câu có thể làm lọc nhầm hoặc bỏ sót. Chọn **Tự động** khi hội thoại trộn nhiều tiếng.
 - **Giọng nói.** [Realtime Translation](https://developers.openai.com/cookbook/examples/voice_solutions/realtime_translation_guide/readme) phỏng theo cao độ, sắc thái và nhịp điệu. Độ giống và sự ổn định của giọng thay đổi theo nguồn thu. Không có chức năng sao chép chính xác giọng thật hay lưu danh tính qua các phiên.
 - **Độ trễ.** Chế độ lần lượt đợi tối đa 1,8 giây để phân tích mỗi cửa sổ, cộng thêm thời gian mạng, dịch và phát. Lượt ngắn dễ nhận nhầm người. Với một micrô, giọng giống nhau, tiếng ồn và nói chồng vẫn có thể gây lẫn, trùng hoặc mất lời. Chế độ cùng lúc có thể chậm hơn thời gian thực trên một số máy.
-- **Quyền riêng tư.** Sau khi bắt đầu dịch, âm thanh được truyền liên tục qua WebSocket bảo mật đến OpenAI, kể cả khoảng lặng. App không lưu file ghi âm hoặc lịch sử hội thoại. Rời ứng dụng sẽ dừng micrô và xóa phụ đề khi màn hình ứng dụng bị ẩn. Cách nhà cung cấp xử lý dữ liệu tuân theo [chính sách API](https://developers.openai.com/api/docs/guides/your-data).
+- **Quyền riêng tư.** Sau khi bắt đầu dịch, âm thanh được truyền liên tục đến OpenAI qua WebRTC ở Ultra Live hoặc WebSocket bảo mật ở các chế độ khác, kể cả khoảng lặng. App không lưu file ghi âm hoặc lịch sử hội thoại. Rời ứng dụng sẽ dừng micrô và xóa phụ đề khi màn hình ứng dụng bị ẩn. Cách nhà cung cấp xử lý dữ liệu tuân theo [chính sách API](https://developers.openai.com/api/docs/guides/your-data).
 - **Bluetooth.** App thử đường phát bằng âm thanh im lặng rồi kiểm tra lại trong khi chạy. Nếu phát hiện mất kết nối hoặc đổi đầu ra, app dừng phiên. Android có thể chuyển hướng phần đệm âm thanh trước khi báo thay đổi. Dùng chế độ phụ đề nếu không thể chấp nhận rủi ro này.
 
 ## Dựng APK
@@ -90,7 +99,7 @@ export RPA_TRANS_PASSWORD_FILE="$HOME/private/RPA-Trans-Release.pass"
 adb install -r android/app/build/outputs/apk/release/app-release.apk
 ```
 
-Rust dùng mức tối ưu 3 và LTO toàn phần. Bản release bật R8, loại tài nguyên thừa và giữ các hàm JNI được Rust gọi theo tên. APK nén cả ba mô hình. Lần đầu dùng chế độ nhóm, ứng dụng giải nén các mô hình cần thiết vào bộ nhớ riêng. **Dịch nhanh** không cần giải nén mô hình.
+Rust dùng mức tối ưu 3 và LTO toàn phần. Bản release bật R8, loại tài nguyên thừa và giữ các hàm JNI được Rust gọi theo tên. APK nén cả ba mô hình. Lần đầu dùng chế độ nhóm, ứng dụng giải nén các mô hình cần thiết vào bộ nhớ riêng. **Ultra Live** và **Dịch nhanh** không cần giải nén mô hình.
 
 Script chạy lint và kiểm thử Android trước khi ký. [Bước kiểm tra APK](scripts/verify-release.sh) đối chiếu các mô hình với tệp gốc, kiểm tra kiến trúc ARM64, các hàm JNI, căn chỉnh và chữ ký của bản đã ký. Trước khi phân phối hãy kiểm tra trên thiết bị đích. Xem [giấy phép trong ứng dụng](android/app/src/main/assets/licenses/NOTICE.txt).
 
@@ -101,7 +110,8 @@ Chạy `./scripts/build-android.sh release-unsigned` để kiểm tra bản tố
 ## Mã nguồn và kiểm thử
 
 - Rust quản lý [phiên và hàng đợi](src/lib.rs), [WebSocket OpenAI](src/wire.rs), [CAM++](src/speaker.rs), [VoxLock](src/isolate.rs), [lọc ngôn ngữ và xếp lượt phát](src/render.rs) và [JNI](src/bridge.rs).
-- [Android Java](android/app/src/main/java/vn/orggem/interpret) xử lý giao diện, vòng đời, quyền micrô và phần cứng âm thanh. Micrô cấp gói PCM16LE mono 24 kHz dài 40 ms. Rust ghép thành khung 200 ms theo [giao thức dịch](https://developers.openai.com/api/reference/resources/realtime/translation-client-events). Mỗi luồng không hoạt động nhận khoảng lặng để giữ đồng bộ thời gian.
+- [Android Java](android/app/src/main/java/vn/orggem/interpret) xử lý giao diện, vòng đời, quyền micrô và phần cứng âm thanh. Ở Ultra Live, [RtcCall](android/app/src/main/java/vn/orggem/interpret/RtcCall.java) thiết lập WebRTC qua `/v1/realtime/translations/calls` và nhận phụ đề qua `oai-events`. [RtcAudio](android/app/src/main/java/vn/orggem/interpret/RtcAudio.java) kiểm tra đường micrô và tai nghe trước khi mở tiếng. Khi nâng SDK WebRTC, kiểm tra lại các trường thiết bị của SDK và thử cả bản đã tối ưu R8.
+- Trong ba chế độ WebSocket, micrô cấp gói PCM16LE mono 24 kHz dài 40 ms. Rust ghép thành khung 200 ms theo [giao thức dịch](https://developers.openai.com/api/reference/resources/realtime/translation-client-events). Mỗi luồng không hoạt động nhận khoảng lặng để giữ đồng bộ thời gian.
 - [VoxLock](https://k2-fsa.github.io/sherpa/onnx/speech-enhancement/voxlock.html) xử lý nội bộ ở 16 kHz. Chỉ đưa về 24 kHz sau khi tách. Các luồng được bảo vệ bằng hàng đợi có giới hạn và kiểm tra tín hiệu gần trùng.
 
 ```sh

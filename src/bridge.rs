@@ -2,7 +2,7 @@
 //! There are no pointers stored in Java and no Java references on DSP workers.
 use super::{run, Options, Result, Ui, PACKET};
 use jni::{
-    objects::{GlobalRef, JByteArray, JObject, JString, JValue},
+    objects::{GlobalRef, JByteArray, JClass, JObject, JString, JValue},
     sys::{jboolean, jint, jlong},
     JNIEnv, JavaVM,
 };
@@ -186,4 +186,51 @@ pub extern "system" fn Java_vn_orggem_interpret_Engine_stop(
     id: jlong,
 ) {
     remove(id);
+}
+
+// The RTC device supplies little-endian 10 ms buffers. Measure the first
+// non-quiet audio without retaining samples or gating playback on detection.
+fn rms(pcm: &[i8]) -> i32 {
+    let samples = pcm.as_chunks::<2>().0;
+    if samples.is_empty() {
+        return 0;
+    }
+    let energy: i64 = samples
+        .iter()
+        .map(|&[a, b]| {
+            let x = i16::from_le_bytes([a as u8, b as u8]) as i64;
+            x * x
+        })
+        .sum();
+    (energy as f64 / samples.len() as f64).sqrt() as i32
+}
+
+#[no_mangle]
+pub extern "system" fn Java_vn_orggem_interpret_Engine_pcmLevel(
+    env: JNIEnv,
+    _class: JClass,
+    frame: JByteArray,
+) -> jint {
+    let mut block = [0i8; 4096];
+    let Ok(size) = env.get_array_length(&frame) else {
+        return 0;
+    };
+    if size <= 0 || size % 2 != 0 || size as usize > block.len() {
+        return 0;
+    }
+    let slice = &mut block[..size as usize];
+    if env.get_byte_array_region(&frame, 0, slice).is_err() {
+        return 0;
+    }
+    rms(slice)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn rtc_level_handles_full_scale_audio_and_silence() {
+        assert_eq!(super::rms(&[0; 960]), 0);
+        assert_eq!(super::rms(&[0, -128].repeat(480)), 32768);
+        assert_eq!(super::rms(&[0, 4, 0, -4]), 1024);
+    }
 }

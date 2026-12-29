@@ -84,6 +84,37 @@ public class SessionCredentialsTest implements Session.Ui {
         assertEquals(NEW_KEY, stored);
     }
 
+    private static final class FakeCall implements Session.LiveCall {
+        String token;
+        int stops;
+        @Override public void start(String token) { this.token = token; }
+        @Override public void close() { stops++; }
+    }
+
+    @Test public void ultraUsesOnlyTheShortLivedTokenAndStopsOnce() {
+        FakeCall live = new FakeCall();
+        session.beginLive(NEW_KEY, live);
+        assertEquals("ek_fixture1", live.token);
+        assertEquals(NEW_KEY, stored);
+        session.close();
+        session.close();
+        assertEquals(1, live.stops);
+        try (Session next = start()) {
+            FakeCall second = new FakeCall();
+            next.beginLive(null, second);
+            assertEquals("ek_fixture2", second.token);
+        }
+    }
+
+    @Test public void ultraStopDuringExchangeCannotStartMediaAfterwards() {
+        stopDuringRequest = true;
+        FakeCall live = new FakeCall();
+        session.beginLive(NEW_KEY, live);
+        assertNull(live.token);
+        assertEquals(1, live.stops);
+        assertEquals(0, writes);
+    }
+
     @Test public void badReplacementCannotOverwriteExistingKey() {
         stored = "sk-proj-old-fixture";
         reject = true;

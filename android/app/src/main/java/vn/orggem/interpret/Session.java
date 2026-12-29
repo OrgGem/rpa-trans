@@ -17,8 +17,15 @@ final class Session implements AutoCloseable, Engine.Listener, PhoneAudio.Listen
     interface Ui {
         void status(int code, String message);
         void transcript(int speaker, boolean original, String delta);
+        default void metrics(String details) {}
     }
 
+    interface LiveCall extends AutoCloseable {
+        void start(String token);
+        @Override void close();
+    }
+
+    static final int ULTRA = 3;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Context app;
     private final Executor worker;
@@ -29,6 +36,7 @@ final class Session implements AutoCloseable, Engine.Listener, PhoneAudio.Listen
     private volatile boolean closed;
     private boolean audioRequested;
     private Engine engine;
+    private LiveCall live;
     private long id;
 
     Session(Context context, Executor worker, Ui ui, boolean voice) {
@@ -47,6 +55,11 @@ final class Session implements AutoCloseable, Engine.Listener, PhoneAudio.Listen
 
     // All start/stop work is serialized, even if Rust signals readiness before start returns.
     void begin(String credential, int source, int mode, boolean voice) {
+        if (closed) return;
+        if (mode == ULTRA) {
+            beginLive(credential, new RtcCall(app, voice, worker, this, this::onMetrics));
+            return;
+        }
         worker.execute(() -> {
             if (closed) return;
             try {
@@ -62,6 +75,23 @@ final class Session implements AutoCloseable, Engine.Listener, PhoneAudio.Listen
             } catch (LinkageError | RuntimeException ex) {
                 onStatus(2, "Không tải được bộ dịch. Hãy kiểm tra bản cài đặt.");
             }
+        });
+    }
+
+    // Publish the cancellable call before waiting for credentials. Ultra uses
+    // the native WebRTC audio path, never the older PhoneAudio PCM queue.
+    void beginLive(String credential, LiveCall call) {
+        live = call;
+        worker.execute(() -> {
+            String token = tokenForStart(credential);
+            if (!closed && token != null) call.start(token);
+        });
+    }
+
+    private void onMetrics(String details) {
+        if (closed) return;
+        main.post(() -> {
+            if (!closed) ui.metrics(details);
         });
     }
 
@@ -109,7 +139,7 @@ final class Session implements AutoCloseable, Engine.Listener, PhoneAudio.Listen
     // needed for this mode. Bump the cache version if the pinned models change.
     String prepareModels(int mode) throws IOException {
         File directory = new File(app.getNoBackupFilesDir(), "models-v1");
-        if (mode == 0) return directory.getAbsolutePath();
+        if (mode == 0 || mode == ULTRA) return directory.getAbsolutePath();
         if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException();
         String[] files = mode == 1 ? new String[]{"camp.onnx"}
                 : new String[]{"enroll.onnx", "chunk_int8.onnx"};
@@ -187,6 +217,7 @@ final class Session implements AutoCloseable, Engine.Listener, PhoneAudio.Listen
         if (closed) return;
         closed = true;
         exchange.cancel();
+        if (live != null) live.close();
         audio.close();
         main.removeCallbacksAndMessages(null);
         worker.execute(() -> {

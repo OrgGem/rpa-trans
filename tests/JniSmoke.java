@@ -29,6 +29,8 @@ public final class JniSmoke implements Engine.Listener {
     }
 
     public static void main(String[] args) throws Exception {
+        if (Engine.pcmLevel(new byte[960]) != 0 || Engine.pcmLevel(new byte[]{0, -4}) != 1024
+                || Engine.pcmLevel(new byte[4098]) != 0) throw new AssertionError("RTC levels");
         JniSmoke check = new JniSmoke();
         Engine engine = new Engine(check);
         if (engine.start("bad", 0, 0, false, "") != 0) throw new AssertionError();
