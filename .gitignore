@@ -9,6 +9,11 @@ local.properties
 *.aab
 *.jks
 *.keystore
+*.p12
+*.pfx
+*.idsig
+*.pass
+keystore.properties
 *.wav
 *.pcm
 .env

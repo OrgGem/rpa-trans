@@ -1,7 +1,7 @@
 package vn.orggem.interpret;
 
 import android.content.Context;
-import android.content.res.AssetFileDescriptor;
+import android.content.res.AssetManager;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -53,7 +53,9 @@ final class Session implements AutoCloseable, Engine.Listener, PhoneAudio.Listen
         });
     }
 
-    private String prepareModels(int mode) throws IOException {
+    // Compressed assets cannot be opened with openFd(). Only expand the files
+    // needed for this mode. Bump the cache version if the pinned models change.
+    String prepareModels(int mode) throws IOException {
         File directory = new File(app.getNoBackupFilesDir(), "models-v1");
         if (mode == 0) return directory.getAbsolutePath();
         if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException();
@@ -62,16 +64,18 @@ final class Session implements AutoCloseable, Engine.Listener, PhoneAudio.Listen
         for (String name : files) {
             if (closed) break;
             File dest = new File(directory, name);
-            long size;
-            try (AssetFileDescriptor asset = app.getAssets().openFd(name)) {
-                size = asset.getLength();
-            }
-            if (dest.isFile() && size > 0 && dest.length() == size) continue;
-            File tmp = new File(directory, name + ".tmp");
+            long size = switch (name) {
+                case "camp.onnx" -> 28_281_165L;
+                case "enroll.onnx" -> 12_476_014L;
+                case "chunk_int8.onnx" -> 66_608_910L;
+                default -> throw new IOException("Unknown model");
+            };
+            if (dest.isFile() && dest.length() == size) continue;
+            File tmp = File.createTempFile(name, ".tmp", directory);
             try {
-                try (InputStream in = app.getAssets().open(name);
+                try (InputStream in = app.getAssets().open(name, AssetManager.ACCESS_STREAMING);
                      FileOutputStream out = new FileOutputStream(tmp)) {
-                    byte[] buffer = new byte[65536];
+                    byte[] buffer = new byte[128 * 1024];
                     int read;
                     while ((read = in.read(buffer)) != -1) {
                         if (closed) break;

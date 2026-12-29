@@ -11,7 +11,7 @@ Nghe hội thoại qua micrô điện thoại, đọc phụ đề song ngữ và
 
 ## Dùng thử
 
-1. Cài bản APK debug từ bản dựng của dự án. Nếu dùng GitHub Actions, vào [Android](https://github.com/OrgGem/rpa-trans/actions/workflows/android.yml), chọn lần chạy thành công, tải `RPA-Trans-arm64-debug` rồi giải nén. Các lần dựng có thể dùng khóa ký debug khác nhau nên có thể cần gỡ bản cũ trước khi cài lại.
+1. Cài APK release đã ký. Nếu đang dùng bản debug, hãy gỡ bản đó trước khi cài release vì hai bản dùng khóa ký khác nhau. Gỡ ứng dụng sẽ xóa dữ liệu cục bộ. Các bản cập nhật release cần dùng lại cùng khóa ký.
 2. Kết nối tai nghe và chọn tai nghe làm **đầu ra đa phương tiện** trên Android. Kiểm tra tên thiết bị vì cả loa Bluetooth và hệ thống trên xe cũng có thể dùng A2DP. Có thể tắt **Giọng AI qua Bluetooth** để chỉ xem chữ.
 3. [Tạo mã phiên](#ma-phien) trên máy tính, dán mã `ek_…` vào app. Khởi đầu với **Tự động** và **Dịch nhanh**.
 4. Xin sự đồng ý của những người tham gia, đánh dấu xác nhận, nhấn **Bắt đầu dịch**, cấp quyền micrô. Để điện thoại gần người nói. Giữ ứng dụng trên màn hình trong suốt phiên.
@@ -65,15 +65,27 @@ Cả hai script gọi [API cấp mã tạm thời](https://developers.openai.com
 
 ## Dựng APK
 
-Cần Linux x86-64 hoặc macOS có bộ công cụ tương thích, Rust stable qua rustup, JDK 21, Android SDK 35, Build Tools 35.0.0, NDK 27.3.13750724, curl và tar có bzip2. Đặt `ANDROID_HOME` và `JAVA_HOME`. Script dùng Gradle Wrapper, tự tải các mô hình cùng thư viện native và kiểm tra SHA-256 trước khi đóng gói.
+Cần Linux x86-64 hoặc macOS có bộ công cụ tương thích, Rust stable qua rustup, JDK 21, Android SDK 35, Build Tools 35.0.0, NDK 27.3.13750724, curl, unzip và tar có bzip2. Đặt `ANDROID_HOME` và `JAVA_HOME`. Script dùng Gradle Wrapper, tự tải các mô hình cùng thư viện native và kiểm tra SHA-256 trước khi đóng gói.
+
+### Release đã ký
+
+Trỏ hai biến môi trường tới tệp khóa PKCS#12 và tệp mật khẩu một dòng trên máy tin cậy. Dùng đường dẫn tuyệt đối ngoài repo. Tên khóa mặc định là `rpa-trans`, có thể đổi bằng `RPA_TRANS_KEY_ALIAS`. Giữ bản sao khóa và mật khẩu ở hai nơi an toàn riêng biệt. Không commit, tải lên CI hoặc gửi kèm APK cho người cài.
 
 ```sh
 sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.3.13750724"
-./scripts/build-android.sh
-adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+export RPA_TRANS_KEYSTORE="$HOME/keys/RPA-Trans-Release.p12"
+export RPA_TRANS_PASSWORD_FILE="$HOME/private/RPA-Trans-Release.pass"
+./scripts/build-android.sh release
+adb install -r android/app/build/outputs/apk/release/app-release.apk
 ```
 
-Bản debug phục vụ thử nghiệm. Trước khi phát hành cần ký bằng khóa riêng và kiểm thử trên các thiết bị đích. Các trọng số, APK, tệp âm thanh mẫu và khóa ký đều ở ngoài Git. Xem [giấy phép trong ứng dụng](android/app/src/main/assets/licenses/NOTICE.txt).
+Rust dùng mức tối ưu 3 và LTO toàn phần. Bản release bật R8, loại tài nguyên thừa và giữ các hàm JNI được Rust gọi theo tên. APK nén cả ba mô hình. Lần đầu dùng chế độ nhóm, ứng dụng giải nén các mô hình cần thiết vào bộ nhớ riêng. **Dịch nhanh** không cần giải nén mô hình.
+
+Script chạy lint và kiểm thử Android trước khi ký. [Bước kiểm tra APK](scripts/verify-release.sh) đối chiếu các mô hình với tệp gốc, kiểm tra kiến trúc ARM64, các hàm JNI, căn chỉnh và chữ ký của bản đã ký. Trước khi phân phối hãy kiểm tra trên thiết bị đích. Xem [giấy phép trong ứng dụng](android/app/src/main/assets/licenses/NOTICE.txt).
+
+### Kiểm thử và CI
+
+Chạy `./scripts/build-android.sh release-unsigned` để kiểm tra bản tối ưu khi không có khóa ký. APK chưa ký không cài được trực tiếp. Chạy `./scripts/build-android.sh debug` để tạo `android/app/build/outputs/apk/debug/app-debug.apk`. [GitHub Actions](https://github.com/OrgGem/rpa-trans/actions/workflows/android.yml) kiểm tra cả hai cấu hình và chỉ cung cấp bản debug để thử nghiệm.
 
 ## Mã nguồn và kiểm thử
 

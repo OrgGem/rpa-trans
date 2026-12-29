@@ -33,6 +33,30 @@ public class MainActivityTest {
         return Robolectric.buildActivity(MainActivity.class).setup().get();
     }
 
+    @Test public void modelExtractionIsLazyAndRepairsTruncatedFiles() throws IOException {
+        MainActivity activity = launch();
+        try (Session session = new Session(activity, Runnable::run, activity, false)) {
+            File dir = new File(session.prepareModels(0));
+            File camp = new File(dir, "camp.onnx");
+            File enroll = new File(dir, "enroll.onnx");
+            File chunk = new File(dir, "chunk_int8.onnx");
+            assertFalse(dir.exists());
+            session.prepareModels(1);
+            assertEquals(28_281_165L, camp.length());
+            assertFalse(enroll.exists());
+            assertFalse(chunk.exists());
+            try (FileOutputStream trunc = new FileOutputStream(camp)) {
+                trunc.write(1);
+            }
+            session.prepareModels(1);
+            assertEquals(28_281_165L, camp.length());
+            session.prepareModels(2);
+            assertEquals(12_476_014L, enroll.length());
+            assertEquals(66_608_910L, chunk.length());
+            assertEquals(3, dir.listFiles().length);
+        }
+    }
+
     @Test public void defaultsAndPricingFollowSelection() throws IOException {
         MainActivity activity = launch();
         RadioGroup source = activity.findViewById(R.id.source);
