@@ -1,5 +1,9 @@
 <resources>
     <string name="app_name">RPA Trans</string>
+    <string name="remove_key">Xóa khóa</string>
+    <string name="key_saved_hint">Khóa được mã hóa trên máy. Ứng dụng tự lấy mã phiên mới mỗi lần bắt đầu dịch.</string>
+    <string name="key_edit_hint">Khóa mới sẽ thay khóa cũ sau khi xác thực. Dùng mã ek_ để dịch một lần với mã riêng.</string>
+    <string name="key_entry_hint">Khi bắt đầu dịch, ứng dụng sẽ xác thực và lưu API key đã mã hóa trên máy. Mã ek_ chỉ dùng cho lần này.</string>
     <string name="bt_audio">Giọng AI qua Bluetooth</string>
     <string name="consent">Mọi người đồng ý thu âm bằng micrô điện thoại và gửi tiếng nói đến OpenAI để dịch.</string>
     <string name="connected">Đã kết nối</string>

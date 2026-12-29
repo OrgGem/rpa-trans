@@ -104,7 +104,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         page.setPadding(0, dp(18), 0, dp(12));
         page.setFocusableInTouchMode(true);
         page.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
-        if (Build.VERSION.SDK_INT >= 29) {
+        if (Build.VERSION.SDK_INT >= 30) {
             page.setImportantForContentCapture(View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS);
         }
         scroll.addView(page, FILL, WRAP);
@@ -267,12 +267,12 @@ public final class MainActivity extends Activity implements Session.Ui {
             if (edit) token.requestFocus();
             else page.requestFocus();
         });
-        removeKey.setText("Xóa khóa");
+        removeKey.setText(R.string.remove_key);
         removeKey.setOnClickListener(v -> new AlertDialog.Builder(this)
                 .setTitle("Xóa API key trên máy này?")
                 .setMessage("Khóa vẫn còn hiệu lực trên OpenAI. Lần dịch sau bạn cần nhập lại khóa hoặc mã phiên.")
                 .setNegativeButton("Hủy", null)
-                .setPositiveButton("Xóa khóa", (dialog, which) -> deleteSavedKey())
+                .setPositiveButton(R.string.remove_key, (dialog, which) -> deleteSavedKey())
                 .show());
         renderAccess(false);
         consent = new CheckBox(this);
@@ -306,13 +306,8 @@ public final class MainActivity extends Activity implements Session.Ui {
         editKey.setVisibility(saved ? View.VISIBLE : View.GONE);
         editKey.setText(edit ? "Hủy thay đổi" : "Đổi khóa");
         removeKey.setVisibility(useSaved ? View.VISIBLE : View.GONE);
-        if (useSaved) {
-            accessHint.setText("Khóa được mã hóa trên máy. Ứng dụng tự lấy mã phiên mới mỗi lần bắt đầu dịch.");
-        } else if (saved) {
-            accessHint.setText("Khóa mới sẽ thay khóa cũ sau khi xác thực. Dùng mã ek_ để dịch một lần với mã riêng.");
-        } else {
-            accessHint.setText("Khi bắt đầu dịch, ứng dụng sẽ xác thực và lưu API key đã mã hóa trên máy. Mã ek_ chỉ dùng cho lần này.");
-        }
+        accessHint.setText(useSaved ? R.string.key_saved_hint
+                : saved ? R.string.key_edit_hint : R.string.key_entry_hint);
     }
 
     private void deleteSavedKey() {
