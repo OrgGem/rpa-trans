@@ -44,11 +44,18 @@ for method in start push stop pcmLevel; do
   grep -Fxq "Java_vn_orggem_interpret_Engine_$method" "$tmp/exports" || fail "Missing JNI export: $method"
 done
 
-# Check both JNI methods and the pinned SDK fields used for route verification after R8.
+# Inspect definitions in the final DEX. String literals and unit tests on the
+# unminified classpath do not prove that JNI_OnLoad can find its Java bootstrap.
 "$tools/dexdump" -n "$apk" | awk -F"'" '
   /Class descriptor/ {
     owner = $2
     engine = (owner == "Lvn/orggem/interpret/Engine;")
+    next
+  }
+  owner == "Lorg/jni_zero/JniZero;" {
+    if (/^ +name +:/) name = $2
+    if (/^ +type +:/) descriptor = $2
+    if (/^ +access +:/ && /STATIC/ && !/ABSTRACT|NATIVE/) print owner, name, descriptor, "static"
     next
   }
   owner ~ /^Lorg\/webrtc\/audio\/(JavaAudioDeviceModule|WebRtcAudioTrack|WebRtcAudioRecord);$/ {
@@ -67,6 +74,7 @@ done
 while IFS= read -r signature; do
   grep -Fxq "$signature" "$tmp/methods" || fail "Missing or changed JNI method or WebRTC field: $signature"
 done <<'METHODS'
+Lorg/jni_zero/JniZero; init ()[Ljava/lang/Object; static
 start(Ljava/lang/String;IIZLjava/lang/String;)J native
 push(J[B)Z native
 stop(J)V native

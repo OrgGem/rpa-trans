@@ -6,6 +6,18 @@ import org.webrtc.SessionDescription;
 import java.io.IOException;
 
 public class RtcCallTest {
+    @Test public void checksNativeBootstrapBeforeLoadingWebRtc() {
+        ClassLoader sdk = getClass().getClassLoader();
+        assertTrue(RtcCall.hasBootstrap(sdk));
+        ClassLoader stripped = new ClassLoader(sdk) {
+            @Override public Class<?> loadClass(String name) throws ClassNotFoundException {
+                if (name.equals("org.jni_zero.JniZero")) throw new ClassNotFoundException(name);
+                return super.loadClass(name);
+            }
+        };
+        assertFalse(RtcCall.hasBootstrap(stripped));
+    }
+
     @Test public void offerAndDescriptionCallbacksAreDistinctAndFailureIsSanitized() throws Exception {
         RtcCall.Step offer = new RtcCall.Step();
         SessionDescription description = new SessionDescription(SessionDescription.Type.OFFER, "mock");

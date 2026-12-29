@@ -17,6 +17,8 @@ import org.webrtc.SdpObserver;
 import org.webrtc.SessionDescription;
 
 import java.io.IOException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
@@ -66,8 +68,23 @@ final class RtcCall implements Session.LiveCall, PeerConnection.Observer, DataCh
         audio = new RtcAudio(app, voice, listener, metrics);
     }
 
-    private static synchronized void initialize(Context app) {
+    // A missing callback inside JNI_OnLoad can abort the process before Java
+    // can catch an exception. Check its signature without invoking it ourselves.
+    static boolean hasBootstrap(ClassLoader loader) {
+        try {
+            Class<?> bootstrap = loader.loadClass("org.jni_zero.JniZero");
+            Method init = bootstrap.getDeclaredMethod("init");
+            return Modifier.isStatic(init.getModifiers()) && init.getReturnType() == Object[].class;
+        } catch (ReflectiveOperationException | SecurityException | LinkageError unavailable) {
+            return false;
+        }
+    }
+
+    private static synchronized void initialize(Context app) throws IOException {
         if (initialized) return;
+        if (!hasBootstrap(app.getClassLoader())) {
+            throw new IOException("Thiếu thành phần khởi động WebRTC. Hãy cập nhật ứng dụng hoặc chọn Dịch nhanh.");
+        }
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(app)
                 .setEnableInternalTracer(false)
                 .setInjectableLogger((message, severity, tag) -> {}, Logging.Severity.LS_NONE)
@@ -115,7 +132,7 @@ final class RtcCall implements Session.LiveCall, PeerConnection.Observer, DataCh
         } catch (RtcSignaling.Failure e) {
             fail(e.getMessage());
         } catch (IOException e) {
-            // RtcAudio supplies only fixed, device-specific messages. Other
+            // Bootstrap and RtcAudio supply only fixed messages. Other
             // network exceptions and native SDP error strings are never shown.
             fail(factory == null && e.getMessage() != null ? e.getMessage() : CONNECTION);
         } catch (LinkageError | RuntimeException e) {

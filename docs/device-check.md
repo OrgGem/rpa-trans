@@ -6,6 +6,7 @@ Ghi phiên bản APK, điện thoại, Android, tên tai nghe, mạng, chế đ�
 
 | Tình huống | Thao tác | Quan sát cần ghi |
 | --- | --- | --- |
+| Khởi động Ultra Live sau khi cài 0.3.1 | Cài đè APK release lên 0.3.0. Tắt hẳn ứng dụng, mở lại và bắt đầu Ultra Live với phụ đề. Dừng rồi thử lại từ lúc mở ứng dụng với tai nghe và giọng AI. | Cả hai lần đều qua bước “Đang kết nối Ultra Live” và đến “Đang dịch trực tiếp” khi mạng, mã phiên và thiết bị hợp lệ. Không bị văng ở lần nạp WebRTC đầu tiên. |
 | Nâng cấp từ 0.2.0 | Cài đè APK release 0.3.0 trên bản 0.2.0 đã lưu API key. | Còn trạng thái đã lưu, mở được phiên mới với Ultra Live được chọn sẵn. |
 | Ultra Live liên tục | Đợi “Đang dịch trực tiếp”. Đọc liên tục 20–30 giây bằng tiếng Anh, thử lại với tiếng Trung và so sánh cùng nội dung ở Dịch nhanh, Tự động. | Ghi xem đã nghe tiếng Việt trước khi người nói dừng hay chưa, thời điểm phụ đề Việt xuất hiện, RTT, bộ đệm, giọng đầu tiên và độ trễ cảm nhận. Tách số đo minh họa khỏi số đo thực. |
 | Ultra Live khi kết nối | Dừng khi đang mở WebRTC, quay lại rồi thử với mạng chặn WebRTC. | Không tự mở phiên khác. Không phát hoặc ghi âm sau khi dừng. Có thể chọn Dịch nhanh thủ công. |
