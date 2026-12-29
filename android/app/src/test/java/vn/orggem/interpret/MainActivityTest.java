@@ -1,0 +1,125 @@
+package vn.orggem.interpret;
+
+import static org.junit.Assert.*;
+import static org.robolectric.Shadows.shadowOf;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.os.Looper;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.EditText;
+import android.widget.RadioGroup;
+import android.widget.TextView;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+
+/** Offline UI tests. No JNI, credentials, real audio or OpenAI requests. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 35, qualifiers = "w393dp-h873dp-port-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+public class MainActivityTest {
+    private static MainActivity launch() {
+        return Robolectric.buildActivity(MainActivity.class).setup().get();
+    }
+
+    @Test public void defaultsAndPricingFollowSelection() throws IOException {
+        MainActivity activity = launch();
+        RadioGroup source = activity.findViewById(R.id.source);
+        RadioGroup mode = activity.findViewById(R.id.mode);
+        TextView cost = activity.findViewById(R.id.cost);
+        View hint = activity.findViewById(R.id.filter_hint);
+        assertEquals(source.getChildAt(0).getId(), source.getCheckedRadioButtonId());
+        assertEquals(mode.getChildAt(0).getId(), mode.getCheckedRadioButtonId());
+        assertEquals(View.GONE, hint.getVisibility());
+        assertTrue(cost.getText().toString().startsWith("1 phiên"));
+        capture(activity, "setup");
+        for (int i = 1; i <= 2; i++) {
+            source.getChildAt(i).performClick();
+            mode.getChildAt(i).performClick();
+            assertEquals(View.VISIBLE, hint.getVisibility());
+            assertTrue(cost.getText().toString().startsWith("3 phiên"));
+        }
+    }
+
+    @Test public void credentialsAndConsentAreCheckedBeforeRecording() {
+        MainActivity activity = launch();
+        int flags = activity.getWindow().getAttributes().flags;
+        assertTrue((flags & WindowManager.LayoutParams.FLAG_SECURE) != 0);
+        EditText token = activity.findViewById(R.id.token);
+        assertFalse(token.isSaveEnabled());
+        View action = activity.findViewById(R.id.action);
+        TextView warning = activity.findViewById(R.id.warning);
+        token.setText("sk-rejected");
+        action.performClick();
+        assertEquals("", token.getText().toString());
+        assertTrue(warning.getText().toString().contains("ek_"));
+        token.setText("ek_simulated");
+        action.performClick();
+        assertTrue(warning.getText().toString().contains("đồng ý"));
+    }
+
+    @Test public void captionsRemainSeparateAndOldCallbacksAreDiscarded() throws IOException {
+        MainActivity activity = launch();
+        Session stale = new Session(activity, Runnable::run, activity, false);
+        stale.onText(0, false, "Unwanted");
+        stale.close();
+        activity.showLive(0, 1, true);
+        stale.onText(1, false, "Unwanted");
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(find(activity, "Unwanted").isEmpty());
+        activity.status(3, "Đang dịch trực tiếp");
+        String[] input = {"When are we going to start?", "九点半，来得及。", "Great, see you then!"};
+        String[] output = {"Khi nào chúng ta bắt đầu?", "Chín giờ rưỡi, vẫn kịp mà.",
+                "Tuyệt, hẹn gặp lại lúc đó!"};
+        for (int i = 0; i < 3; i++) {
+            activity.transcript(i, true, input[i]);
+            activity.transcript(i, false, output[i]);
+        }
+        for (int i = 0; i < 3; i++) {
+            assertEquals(1, find(activity, input[i]).size());
+            assertEquals(1, find(activity, output[i]).size());
+        }
+        capture(activity, "live");
+        activity.transcript(0, false, "x".repeat(5000));
+        assertTrue(find(activity, output[0]).isEmpty());
+        find(activity, "Xem thêm").get(0).performClick();
+        TextView expanded = (TextView) find(activity, "xxxx").get(0);
+        assertEquals(2400, expanded.getText().length());
+        activity.onStop();
+        assertTrue(find(activity, output[1]).isEmpty());
+    }
+
+    private static ArrayList<View> find(MainActivity activity, String value) {
+        ArrayList<View> views = new ArrayList<>();
+        activity.getWindow().getDecorView().findViewsWithText(views, value, View.FIND_VIEWS_WITH_TEXT);
+        return views;
+    }
+
+    private static void capture(MainActivity activity, String name) throws IOException {
+        View screen = activity.getWindow().getDecorView();
+        int width = 786, height = 1746;
+        screen.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+        screen.layout(0, 0, width, height);
+        Bitmap image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        screen.draw(new Canvas(image));
+        File directory = new File(System.getProperty("rpa.ui.dir"));
+        assertTrue(directory.isDirectory() || directory.mkdirs());
+        try (FileOutputStream file = new FileOutputStream(new File(directory, name + ".png"))) {
+            assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, file));
+        } finally {
+            image.recycle();
+        }
+    }
+}

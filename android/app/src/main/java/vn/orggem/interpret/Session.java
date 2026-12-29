@@ -1,0 +1,142 @@
+package vn.orggem.interpret;
+
+import android.content.Context;
+import android.content.res.AssetFileDescriptor;
+import android.os.Handler;
+import android.os.Looper;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.concurrent.Executor;
+
+/** The main thread controls lifetime. Each callback captures this particular session. */
+final class Session implements AutoCloseable, Engine.Listener, PhoneAudio.Listener {
+    interface Ui {
+        void status(int code, String message);
+        void transcript(int speaker, boolean original, String delta);
+    }
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Context app;
+    private final Executor worker;
+    private final Ui ui;
+    private final PhoneAudio audio;
+    private volatile boolean closed;
+    private boolean audioRequested;
+    private Engine engine;
+    private long id;
+
+    Session(Context context, Executor worker, Ui ui, boolean voice) {
+        this.app = context.getApplicationContext();
+        this.worker = worker;
+        this.ui = ui;
+        this.audio = new PhoneAudio(app, voice, this);
+    }
+
+    // All start/stop work is serialized, even if Rust signals readiness before start returns.
+    void begin(String token, int source, int mode, boolean voice) {
+        worker.execute(() -> {
+            if (closed) return;
+            try {
+                String directory = prepareModels(mode);
+                if (closed) return;
+                engine = new Engine(this);
+                id = engine.start(token, source, mode, voice, directory);
+                if (id <= 0) onStatus(2, "Không thể mở phiên. Hãy kiểm tra mã tạm thời.");
+            } catch (IOException ex) {
+                onStatus(2, "Không thể chuẩn bị mô hình giọng nói. Hãy kiểm tra bộ nhớ trống.");
+            } catch (LinkageError | RuntimeException ex) {
+                onStatus(2, "Không tải được bộ dịch. Hãy kiểm tra bản cài đặt.");
+            }
+        });
+    }
+
+    private String prepareModels(int mode) throws IOException {
+        File directory = new File(app.getNoBackupFilesDir(), "models-v1");
+        if (mode == 0) return directory.getAbsolutePath();
+        if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException();
+        String[] files = mode == 1 ? new String[]{"camp.onnx"}
+                : new String[]{"enroll.onnx", "chunk_int8.onnx"};
+        for (String name : files) {
+            if (closed) break;
+            File dest = new File(directory, name);
+            long size;
+            try (AssetFileDescriptor asset = app.getAssets().openFd(name)) {
+                size = asset.getLength();
+            }
+            if (dest.isFile() && size > 0 && dest.length() == size) continue;
+            File tmp = new File(directory, name + ".tmp");
+            try {
+                try (InputStream in = app.getAssets().open(name);
+                     FileOutputStream out = new FileOutputStream(tmp)) {
+                    byte[] buffer = new byte[65536];
+                    int read;
+                    while ((read = in.read(buffer)) != -1) {
+                        if (closed) break;
+                        out.write(buffer, 0, read);
+                    }
+                }
+                if (closed) break;
+                if (tmp.length() != size || !tmp.renameTo(dest)) throw new IOException();
+            } finally {
+                if (tmp.exists()) tmp.delete();
+            }
+        }
+        return directory.getAbsolutePath();
+    }
+
+    @Override public void onStatus(int code, String message) {
+        if (closed) return;
+        main.post(() -> {
+            if (closed) return;
+            if (code == 0 && !audioRequested) {
+                audioRequested = true;
+                worker.execute(() -> {
+                    if (closed || id <= 0) return;
+                    try {
+                        audio.start();
+                    } catch (Exception ex) {
+                        onAudioError(ex.getMessage());
+                    }
+                });
+            }
+            ui.status(code, message);
+        });
+    }
+
+    @Override public void onText(int speaker, boolean original, String delta) {
+        if (closed || delta == null || delta.isEmpty()) return;
+        main.post(() -> {
+            if (!closed) ui.transcript(speaker, original, delta);
+        });
+    }
+
+    @Override public void onVoice(byte[] pcm) {
+        if (!closed) audio.play(pcm);
+    }
+
+    @Override public void onAudioError(String message) {
+        onStatus(2, message == null ? "Lỗi âm thanh." : message);
+    }
+
+    @Override public synchronized void onInput(byte[] frame) {
+        if (!closed && id > 0 && !engine.push(id, frame)) {
+            onStatus(2, "Đường truyền quá chậm. Hãy kiểm tra mạng và mở lại phiên.");
+        }
+    }
+
+    @Override public void close() {
+        if (closed) return;
+        closed = true;
+        audio.close();
+        main.removeCallbacksAndMessages(null);
+        worker.execute(() -> {
+            synchronized (this) {
+                if (id > 0) engine.stop(id);
+                id = 0;
+            }
+        });
+    }
+}

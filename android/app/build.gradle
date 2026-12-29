@@ -1,0 +1,69 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'vn.orggem.interpret'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+    ndkVersion '27.3.13750724'
+
+    defaultConfig {
+        applicationId 'vn.orggem.interpret'
+        minSdk 28
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+    }
+
+    androidResources {
+        noCompress += ['onnx']
+    }
+
+    testOptions {
+        unitTests.includeAndroidResources = true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// Fail during packaging instead of crashing when Android first loads JNI.
+def nativeFiles = [
+    'jniLibs/arm64-v8a/libinterpreter.so',
+    'jniLibs/arm64-v8a/libsherpa-onnx-c-api.so',
+    'jniLibs/arm64-v8a/libonnxruntime.so',
+    'assets/camp.onnx',
+    'assets/enroll.onnx',
+    'assets/chunk_int8.onnx'
+].collect { file("src/main/$it") }
+
+def verifyNative = tasks.register('verifyNative') {
+    doLast {
+        def missing = nativeFiles.findAll { !it.isFile() || !it.length() }
+        if (missing) {
+            throw new GradleException("Build the Rust library and install model assets first. Missing: " +
+                missing.collect { it.name }.join(', '))
+        }
+    }
+}
+
+tasks.named('preBuild').configure {
+    dependsOn(verifyNative)
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+}
+
+tasks.withType(Test).configureEach {
+    maxHeapSize = '1g'
+    systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+    systemProperty 'rpa.ui.dir', layout.buildDirectory.dir('reports/ui').get().asFile.absolutePath
+}

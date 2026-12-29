@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+source scripts/dependencies.sh
+: "${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK directory}"
+export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/27.3.13750724}"
+case "$(uname -s)" in
+  Linux) host=linux-x86_64 ;;
+  Darwin) host=darwin-x86_64 ;;
+  *) echo 'Use Bash on Linux or macOS.' >&2; exit 1 ;;
+esac
+tools="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$host/bin"
+export CC_aarch64_linux_android="$tools/aarch64-linux-android28-clang"
+export AR_aarch64_linux_android="$tools/llvm-ar"
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
+test -x "$CC_aarch64_linux_android" || { echo "Missing Android NDK compiler $CC_aarch64_linux_android" >&2; exit 1; }
+rustup target add aarch64-linux-android
+fetch android.tar.bz2 "$base/v2.0.4/sherpa-onnx-v2.0.4-android.tar.bz2" \
+  f173fd0253aba5a2258816a72dc2789e34f9a7ac27d29994e347adb9bdfe7305
+main="$PWD/android/app/src/main"
+export SHERPA_ONNX_LIB_DIR="$main/jniLibs/arm64-v8a"
+mkdir -p "$main/assets" "$SHERPA_ONNX_LIB_DIR"
+tar -xjf "$DEPS/android.tar.bz2" -C "$main" \
+  ./jniLibs/arm64-v8a/libonnxruntime.so ./jniLibs/arm64-v8a/libsherpa-onnx-c-api.so
+models
+cp "$SPEAKER_MODEL" "$VOX_DIR/enroll.onnx" "$VOX_DIR/chunk_int8.onnx" "$main/assets/"
+cargo build --locked --lib --release --target aarch64-linux-android
+cp "${CARGO_TARGET_DIR:-target}/aarch64-linux-android/release/libinterpreter.so" "$SHERPA_ONNX_LIB_DIR/"
+cd android
+./gradlew --no-daemon :app:assembleDebug :app:lintDebug
+apk=app/build/outputs/apk/debug/app-debug.apk
+"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+"$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 "$apk"
+echo "$PWD/$apk"

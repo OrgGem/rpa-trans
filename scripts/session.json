@@ -1,0 +1,13 @@
+{
+  "expires_after": { "anchor": "created_at", "seconds": 600 },
+  "session": {
+    "model": "gpt-realtime-translate",
+    "audio": {
+      "input": {
+        "transcription": { "model": "gpt-realtime-whisper" },
+        "noise_reduction": { "type": "far_field" }
+      },
+      "output": { "language": "vi" }
+    }
+  }
+}

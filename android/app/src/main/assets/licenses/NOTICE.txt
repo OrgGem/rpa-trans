@@ -1,0 +1,91 @@
+Giấy phép phần mềm và mô hình
+=============================
+
+Apache-2.0.txt chứa giấy phép của các mô hình nhận diện và tách giọng.
+Native.txt liệt kê thư viện gốc và nơi tải mã nguồn.
+ONNXRuntime-ThirdPartyNotices.txt chứa thông báo do Microsoft cung cấp.
+Rust.txt liệt kê các thư viện Rust của bản Android.
+
+Các giấy phép gốc được giữ bằng tiếng Anh. Gói ứng dụng không chứa
+các bản thu âm minh họa được nhắc tới trong thông báo của VoxLock.
+
+
+Application
+-----------
+
+MIT License
+
+Copyright (c) 2026 GeM
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+CAM++ speaker embeddings · Apache-2.0
+-------------------------------------
+
+3D-Speaker, iic/speech_campplus_sv_zh_en_16k-common_advanced
+https://www.modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced
+https://github.com/modelscope/3D-Speaker
+
+Hui Wang, Siqi Zheng, Yafeng Chen, Luyao Cheng and Qian Chen.
+CAM++: A Fast and Efficient Network for Speaker Verification Using
+Context-Aware Masking. https://arxiv.org/abs/2303.00332
+
+ONNX export from k2-fsa/sherpa-onnx
+https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-recongition-models
+Original file  3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx
+APK file       camp.onnx (renamed, unchanged weights)
+SHA-256        53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b
+
+
+VoxLock voice isolation · Apache-2.0
+------------------------------------
+
+Arbaz Siddiqui, VoxLock 1.1.1
+https://github.com/arbazsiddiqui/voxlock/releases/tag/sherpa-onnx-models
+https://huggingface.co/arbazsiddiqui/voxlock/tree/a50f4e1d109301d4b6f61dec57ebb1a61e7d8f03
+Distributed by k2-fsa/sherpa-onnx in sherpa-onnx-voxlock-int8.tar.bz2
+https://github.com/k2-fsa/sherpa-onnx/releases/tag/speech-enhancement-models
+
+Only the two model files are distributed here, without modification.
+The web demo, its libraries and the recordings mentioned in the
+upstream notice below are not included in this Android app.
+
+enroll.onnx  SHA-256 5d06048c156bb8cd422d29848e6d38fb26a7b39f6f7fd92eccf2a6ed1ce003c6
+chunk_int8.onnx  SHA-256 df61a9d0062b0adbcf1182302b1eb8b815f15ac47ea4923e8e164c1aff64121d
+
+
+Upstream VoxLock NOTICE
+-----------------------
+
+VoxLock
+Copyright 2026 Arbaz Siddiqui
+
+The VoxLock model weights are fine-tuned from the REAL-TSE tfmap_context_causal_100 baseline checkpoint, trained by
+Ke Zhang and released through the REAL-TSE WeSep project (https://github.com/REAL-TSE/wesep-real-tse). Ke Zhang has
+confirmed that the inference code he wrote and the parameters he trained are available under Apache-2.0. This
+notice is attribution only and does not imply endorsement by the REAL-TSE organizers.
+
+wesep/ is the WeSep model code from the REAL-TSE challenge baseline (https://github.com/REAL-TSE/wesep-real-tse),
+Apache-2.0 per its source headers, used unchanged.
+
+demo/ort/ is ONNX Runtime Web 1.20.1 (https://github.com/microsoft/onnxruntime), MIT License, Copyright Microsoft.
+
+Demo recordings: Krisp Voice Isolation Benchmark (CC BY-NC 4.0, Krisp) and the AMI Meeting Corpus (CC BY 4.0).
+Second talker in the demo: LibriSpeech test-clean (CC BY 4.0), room-simulated.

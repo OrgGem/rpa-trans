@@ -1,0 +1,41 @@
+name: RPA Trans Android
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Prepare Android SDK and Rust
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.3.13750724" >> "$GITHUB_ENV"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0' 'ndk;27.3.13750724'
+          rustup toolchain install 1.101.0 --profile minimal --component rustfmt,clippy --target aarch64-linux-android
+          rustup override set 1.101.0
+      - name: Rust tests, local speaker models and JNI
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          ./scripts/test-models.sh
+          ./scripts/test-jni.sh
+      - name: Build and verify signed development APK
+        run: ./scripts/build-android.sh
+      - name: Simulate the Android UI
+        run: cd android && ./gradlew --no-daemon :app:testDebugUnitTest
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: RPA-Trans-arm64-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7

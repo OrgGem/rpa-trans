@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">RPA Trans</string>
+    <string name="bt_audio">Giọng AI qua Bluetooth</string>
+    <string name="consent">Mọi người đồng ý thu âm bằng micrô điện thoại và gửi tiếng nói đến OpenAI để dịch.</string>
+    <string name="connected">Đã kết nối</string>
+    <string name="listening">Đang nghe qua micrô</string>
+    <string name="stopped">Đã dừng</string>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#006E61</item>
+        <item name="android:windowBackground">#F3F6F6</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:statusBarColor">#F3F6F6</item>
+        <item name="android:navigationBarColor">#F3F6F6</item>
+    </style>
+</resources>

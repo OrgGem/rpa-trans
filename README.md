@@ -1,0 +1,95 @@
+# RPA Trans
+
+Nghe hội thoại qua micrô điện thoại, đọc phụ đề song ngữ và nghe bản dịch tiếng Việt qua tai nghe Bluetooth. Bản thử nghiệm dành cho Android 9 trở lên, CPU **ARM64**. Cần Internet và quyền sử dụng OpenAI Realtime Translation có tính phí.
+
+<p>
+  <img src="docs/setup.png" alt="Màn hình chọn ngôn ngữ và chế độ dịch" width="300">
+  <img src="docs/live.png" alt="Ví dụ phụ đề riêng của ba người nói" width="300">
+</p>
+
+*Ảnh giao diện mô phỏng trên Android 15 với câu thoại mẫu.*
+
+## Dùng thử
+
+1. Cài bản APK debug từ bản dựng của dự án. Nếu dùng GitHub Actions, vào [Android](https://github.com/OrgGem/rpa-trans/actions/workflows/android.yml), chọn lần chạy thành công, tải `RPA-Trans-arm64-debug` rồi giải nén. Các lần dựng có thể dùng khóa ký debug khác nhau nên có thể cần gỡ bản cũ trước khi cài lại.
+2. Kết nối tai nghe và chọn tai nghe làm **đầu ra đa phương tiện** trên Android. Kiểm tra tên thiết bị vì cả loa Bluetooth và hệ thống trên xe cũng có thể dùng A2DP. Có thể tắt **Giọng AI qua Bluetooth** để chỉ xem chữ.
+3. [Tạo mã phiên](#ma-phien) trên máy tính, dán mã `ek_…` vào app. Khởi đầu với **Tự động** và **Dịch nhanh**.
+4. Xin sự đồng ý của những người tham gia, đánh dấu xác nhận, nhấn **Bắt đầu dịch**, cấp quyền micrô. Để điện thoại gần người nói. Giữ ứng dụng trên màn hình trong suốt phiên.
+5. Chờ nghe hết câu cuối trước khi nhấn **Dừng dịch**. Nút này bỏ ngay phần đang chờ phát. Chọn **Xóa phụ đề và quay lại** để bắt đầu phiên mới.
+
+<a id="ma-phien"></a>
+## Tạo mã phiên
+
+Dùng máy tính tin cậy có bản sao repo và [API key](https://platform.openai.com/api-keys) của dự án có hạn mức. Không đưa khóa chính vào APK, GitHub, ảnh chụp hay tin nhắn. Các lệnh bên dưới hỏi khóa ở chế độ ẩn nếu chưa có biến môi trường `OPENAI_API_KEY`.
+
+```sh
+git clone https://github.com/OrgGem/rpa-trans.git
+cd rpa-trans
+```
+
+Trên macOS hoặc Linux có Bash, curl và jq, chạy
+
+```sh
+./scripts/session.sh
+```
+
+Trên Windows PowerShell, chạy
+
+```powershell
+.\scripts\session.ps1
+```
+
+Chỉ sao chép kết quả bắt đầu bằng `ek_` sang điện thoại bằng kênh riêng tư. Mã có hiệu lực **10 phút để mở phiên** và có thể mở nhiều phiên trong thời gian đó. Không chia sẻ mã hoặc chạy lệnh trong CI. Phiên đã mở có thể tiếp tục sau khi mã hết hạn. Ứng dụng chỉ dùng mã trong bộ nhớ. Nếu mã hết hạn, tạo mã khác.
+
+Cả hai script gọi [API cấp mã tạm thời](https://developers.openai.com/api/reference/resources/realtime/subresources/translations/subresources/client_secrets/methods/create/) với [cấu hình tiếng Việt](scripts/session.json). Khi triển khai cho nhiều người, hãy dùng dịch vụ cấp mã có xác thực, giới hạn tần suất và ngân sách riêng.
+
+## Chọn chế độ
+
+| Chế độ | Cách hoạt động | Khi nào nên dùng |
+| --- | --- | --- |
+| Dịch nhanh | Một luồng âm thanh liên tục, một phiên dịch. Giọng AI thay đổi theo người nói. | Nghe một người, nghe giảng hoặc muốn giảm độ trễ. |
+| Nói lần lượt | CAM++ trên máy phân nhóm tối đa ba người A, B, C. Mỗi nhóm có một phiên dịch riêng. | Hội thoại có khoảng nghỉ giữa lượt. Không cần đọc mẫu trước. |
+| Nói cùng lúc | VoxLock tách ba luồng trên máy rồi dịch bằng ba phiên riêng. | Thử nghiệm với đúng ba người đã đồng ý cho thu mẫu. Tốn CPU, RAM và pin. |
+
+**Hai chế độ nhóm mở ba phiên OpenAI tính phí riêng**, kể cả khi chỉ một người nói. Ba người có phụ đề riêng. Khi nhiều bản dịch về cùng lúc, ứng dụng xếp hàng để phát lần lượt qua tai nghe. Thứ tự nghe có thể khác thứ tự bắt đầu câu. Nếu tồn đọng quá nhiều, app sẽ báo lỗi và dừng. Tham khảo [giá của model dịch](https://developers.openai.com/api/docs/models/gpt-realtime-translate) và phí nhận dạng phụ đề nguồn.
+
+Ở chế độ **Nói cùng lúc**, mỗi người lần lượt có 3 giây chuẩn bị và 4 giây nói một mình. Đọc một câu liên tục, rõ, giữ khoảng cách với điện thoại giống lúc trò chuyện. Hai người còn lại cần giữ yên lặng. Sau khi lấy đủ ba mẫu, chờ app báo đang dịch. Mẫu chỉ nằm trong RAM để tạo bộ lọc cục bộ. Không gửi giai đoạn thu mẫu đến OpenAI.
+
+## Giới hạn cần biết
+
+- **Ngôn ngữ.** OpenAI tự nhận dạng nguồn. **Tiếng Anh** và **Tiếng Trung** lọc kết quả trên điện thoại dựa vào phụ đề gốc. Âm thanh vẫn được gửi để xử lý. Tên riêng, câu quá ngắn, chữ Hán dùng trong ngôn ngữ khác và đổi ngôn ngữ giữa câu có thể làm lọc nhầm hoặc bỏ sót. Chọn **Tự động** khi hội thoại trộn nhiều tiếng.
+- **Giọng nói.** [Realtime Translation](https://developers.openai.com/cookbook/examples/voice_solutions/realtime_translation_guide/readme) phỏng theo cao độ, sắc thái và nhịp điệu. Độ giống và sự ổn định của giọng thay đổi theo nguồn thu. Không có chức năng sao chép chính xác giọng thật hay lưu danh tính qua các phiên.
+- **Độ trễ.** Chế độ lần lượt đợi tối đa 1,8 giây để phân tích mỗi cửa sổ, cộng thêm thời gian mạng, dịch và phát. Lượt ngắn dễ nhận nhầm người. Với một micrô, giọng giống nhau, tiếng ồn và nói chồng vẫn có thể gây lẫn, trùng hoặc mất lời. Chế độ cùng lúc có thể chậm hơn thời gian thực trên một số máy.
+- **Quyền riêng tư.** Sau khi bắt đầu dịch, âm thanh được truyền liên tục qua WebSocket bảo mật đến OpenAI, kể cả khoảng lặng. App không lưu file ghi âm, lịch sử hội thoại hay API key. Rời ứng dụng sẽ dừng micrô và xóa phụ đề khi màn hình ứng dụng bị ẩn. Cách nhà cung cấp xử lý dữ liệu tuân theo [chính sách API](https://developers.openai.com/api/docs/guides/your-data).
+- **Bluetooth.** App thử đường phát bằng âm thanh im lặng rồi kiểm tra lại trong khi chạy. Nếu phát hiện mất kết nối hoặc đổi đầu ra, app dừng phiên. Android có thể chuyển hướng phần đệm âm thanh trước khi báo thay đổi. Dùng chế độ phụ đề nếu không thể chấp nhận rủi ro này.
+
+## Dựng APK
+
+Cần Linux x86-64 hoặc macOS có bộ công cụ tương thích, Rust stable qua rustup, JDK 21, Android SDK 35, Build Tools 35.0.0, NDK 27.3.13750724, curl và tar có bzip2. Đặt `ANDROID_HOME` và `JAVA_HOME`. Script dùng Gradle Wrapper, tự tải các mô hình cùng thư viện native và kiểm tra SHA-256 trước khi đóng gói.
+
+```sh
+sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.3.13750724"
+./scripts/build-android.sh
+adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Bản debug phục vụ thử nghiệm. Trước khi phát hành cần ký bằng khóa riêng và kiểm thử trên các thiết bị đích. Các trọng số, APK, tệp âm thanh mẫu và khóa ký đều ở ngoài Git. Xem [giấy phép trong ứng dụng](android/app/src/main/assets/licenses/NOTICE.txt).
+
+## Mã nguồn và kiểm thử
+
+- Rust quản lý [phiên và hàng đợi](src/lib.rs), [WebSocket OpenAI](src/wire.rs), [CAM++](src/speaker.rs), [VoxLock](src/isolate.rs), [lọc ngôn ngữ và xếp lượt phát](src/render.rs) và [JNI](src/bridge.rs).
+- [Android Java](android/app/src/main/java/vn/orggem/interpret) xử lý giao diện, vòng đời, quyền micrô và phần cứng âm thanh. Micrô cấp gói PCM16LE mono 24 kHz dài 40 ms. Rust ghép thành khung 200 ms theo [giao thức dịch](https://developers.openai.com/api/reference/resources/realtime/translation-client-events). Mỗi luồng không hoạt động nhận khoảng lặng để giữ đồng bộ thời gian.
+- [VoxLock](https://k2-fsa.github.io/sherpa/onnx/speech-enhancement/voxlock.html) xử lý nội bộ ở 16 kHz. Chỉ đưa về 24 kHz sau khi tách. Các luồng được bảo vệ bằng hàng đợi có giới hạn và kiểm tra tín hiệu gần trùng.
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked --lib
+# Linux x86-64, kiểm tra với các mô hình và mẫu đi kèm từ bản phát hành sherpa-onnx
+./scripts/test-models.sh
+./scripts/test-jni.sh
+# Sau khi dựng APK
+(cd android && ./gradlew :app:testDebugUnitTest)
+```
+
+Các kiểm thử trên không gọi dịch vụ trả phí. Bộ mẫu kiểm tra sáu lượt A–B–C–A–C–B, ba kênh đầu ra trên một đoạn trộn, thứ tự phát và việc loại bỏ phiên cũ. Dùng [quy trình thực địa](docs/device-check.md) để kiểm tra dịch thật và tai nghe.

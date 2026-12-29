@@ -1,0 +1,15 @@
+target/
+.gradle/
+build/
+.idea/
+*.iml
+local.properties
+**/jniLibs/
+*.apk
+*.aab
+*.jks
+*.keystore
+*.wav
+*.pcm
+.env
+android/app/src/main/assets/*.onnx
