@@ -19,7 +19,7 @@ pub struct Router {
 }
 
 impl Router {
-    #[cfg(any(target_os = "android", feature = "host-models"))]
+    #[cfg(feature = "local-models")]
     pub fn new(model_path: &str) -> Result<Self, &'static str> {
         use sherpa_onnx::{
             LinearResampler, SpeakerEmbeddingExtractor, SpeakerEmbeddingExtractorConfig,
@@ -56,12 +56,6 @@ impl Router {
         })))
     }
 
-    #[cfg(not(any(target_os = "android", feature = "host-models")))]
-    pub fn new(_: &str) -> Result<Self, &'static str> {
-        Err("Bản dựng này chưa hỗ trợ nhận diện người nói.")
-    }
-
-    #[cfg(any(test, target_os = "android", feature = "host-models"))]
     fn with_extractor(extract: Extract) -> Self {
         Self {
             extract,

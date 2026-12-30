@@ -1,8 +1,9 @@
 //! RPA Trans: Android handles the UI, device I/O and the API key exchange.
 mod bridge;
-#[cfg(any(target_os = "android", feature = "host-models"))]
+#[cfg(feature = "local-models")]
 mod isolate;
 mod render;
+#[cfg(any(test, feature = "local-models"))]
 mod speaker;
 mod wire;
 
@@ -65,8 +66,8 @@ impl Options {
         };
         let mode = match mode {
             0 => Mode::Fast,
-            1 => Mode::Turns,
-            2 => Mode::Overlap,
+            1 if cfg!(feature = "local-models") => Mode::Turns,
+            2 if cfg!(feature = "local-models") => Mode::Overlap,
             _ => return Err("Chế độ không hợp lệ."),
         };
         Ok(Self {
@@ -140,11 +141,13 @@ async fn discard_until<T>(mic: &mut Mic, ready: impl Future<Output = Result<T>>)
 
 enum Processor {
     Fast,
+    #[cfg(feature = "local-models")]
     Turns(speaker::Router),
-    #[cfg(any(target_os = "android", feature = "host-models"))]
+    #[cfg(feature = "local-models")]
     Overlap(isolate::Isolator),
 }
 
+#[cfg(any(test, feature = "local-models"))]
 fn solo(speaker: usize, frame: Vec<u8>) -> Tracks {
     let mut frames = vec![vec![0; FRAME]; 3];
     frames[speaker] = frame;
@@ -152,28 +155,30 @@ fn solo(speaker: usize, frame: Vec<u8>) -> Tracks {
 }
 
 impl Processor {
-    fn init(mode: Mode, dir: &str, _samples: Tracks) -> Result<Self> {
+    fn init(mode: Mode, _dir: &str, _samples: Tracks) -> Result<Self> {
         match mode {
             Mode::Fast => Ok(Self::Fast),
+            #[cfg(feature = "local-models")]
             Mode::Turns => Ok(Self::Turns(speaker::Router::new(&format!(
-                "{dir}/camp.onnx"
+                "{_dir}/camp.onnx"
             ))?)),
-            #[cfg(any(target_os = "android", feature = "host-models"))]
-            Mode::Overlap => Ok(Self::Overlap(isolate::Isolator::new(dir, _samples)?)),
-            #[cfg(not(any(target_os = "android", feature = "host-models")))]
-            Mode::Overlap => Err(MODEL),
+            #[cfg(feature = "local-models")]
+            Mode::Overlap => Ok(Self::Overlap(isolate::Isolator::new(_dir, _samples)?)),
+            #[cfg(not(feature = "local-models"))]
+            Mode::Turns | Mode::Overlap => Err(MODEL),
         }
     }
 
     fn process(&mut self, frame: Vec<u8>) -> Result<Vec<Tracks>> {
         match self {
             Self::Fast => Ok(vec![vec![frame]]),
+            #[cfg(feature = "local-models")]
             Self::Turns(router) => Ok(router
                 .push(frame)?
                 .into_iter()
                 .map(|(who, f)| solo(who, f))
                 .collect()),
-            #[cfg(any(target_os = "android", feature = "host-models"))]
+            #[cfg(feature = "local-models")]
             Self::Overlap(filter) => Ok(filter.push(frame)?.into_iter().map(Vec::from).collect()),
         }
     }
@@ -337,8 +342,19 @@ mod tests {
         for token in ["", "sk-invalid", "ek_a b c", "ek_xx\r\nxx"] {
             assert!(Options::parse(token.into(), 0, 0, true, String::new()).is_err());
         }
-        assert!(Options::parse("ek_testing".into(), 2, 2, true, String::new()).is_ok());
         assert!(Options::parse("ek_testing".into(), 3, 0, true, String::new()).is_err());
+    }
+
+    #[test]
+    fn only_model_builds_accept_group_sessions() {
+        for source in 0..=2 {
+            let parse =
+                |mode| Options::parse("ek_testing".into(), source, mode, true, String::new());
+            assert_eq!(parse(0).unwrap().mode.lanes(), 1);
+            for mode in [1, 2] {
+                assert_eq!(parse(mode).is_ok(), cfg!(feature = "local-models"));
+            }
+        }
     }
 
     #[tokio::test]

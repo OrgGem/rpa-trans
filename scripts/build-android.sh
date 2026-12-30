@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-source scripts/dependencies.sh
 variant=${1:-debug}
+edition=${2:-full}
+usage() { echo "Usage: $0 [debug|release|release-unsigned] [full|api]" >&2; exit 2; }
+[[ $# -le 2 ]] || usage
+case "$edition" in
+  full) api=false; output="$PWD/android/app/build" ;;
+  api) api=true; output="$PWD/android/app/build/api" ;;
+  *) usage ;;
+esac
 case "$variant" in
   debug|release-unsigned) ;;
   release)
@@ -15,7 +22,7 @@ case "$variant" in
       }
     done
     ;;
-  *) echo "Usage: $0 [debug|release|release-unsigned]" >&2; exit 2 ;;
+  *) usage ;;
 esac
 : "${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK directory}"
 export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$ANDROID_HOME/ndk/27.3.13750724}"
@@ -31,28 +38,40 @@ export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
 export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
 test -x "$CC_aarch64_linux_android" || { echo "Missing Android NDK compiler $CC_aarch64_linux_android" >&2; exit 1; }
 rustup target add aarch64-linux-android
-fetch android.tar.bz2 "$base/v2.0.4/sherpa-onnx-v2.0.4-android.tar.bz2" \
-  f173fd0253aba5a2258816a72dc2789e34f9a7ac27d29994e347adb9bdfe7305
-main="$PWD/android/app/src/main"
-export SHERPA_ONNX_LIB_DIR="$main/jniLibs/arm64-v8a"
-mkdir -p "$main/assets" "$SHERPA_ONNX_LIB_DIR"
-tar -xjf "$DEPS/android.tar.bz2" -C "$main" \
-  ./jniLibs/arm64-v8a/libonnxruntime.so ./jniLibs/arm64-v8a/libsherpa-onnx-c-api.so
-models
-cp "$SPEAKER_MODEL" "$VOX_DIR/enroll.onnx" "$VOX_DIR/chunk_int8.onnx" "$main/assets/"
-cargo build --locked --lib --release --target aarch64-linux-android
-cp "${CARGO_TARGET_DIR:-target}/aarch64-linux-android/release/libinterpreter.so" "$SHERPA_ONNX_LIB_DIR/"
+if [[ $edition == api ]]; then
+  libs="$PWD/android/app/src/api/jniLibs/arm64-v8a"
+  mkdir -p "$libs"
+  features=(--no-default-features)
+else
+  source scripts/dependencies.sh
+  fetch android.tar.bz2 "$base/v2.0.4/sherpa-onnx-v2.0.4-android.tar.bz2" \
+    f173fd0253aba5a2258816a72dc2789e34f9a7ac27d29994e347adb9bdfe7305
+  main="$PWD/android/app/src/main"
+  libs="$main/jniLibs/arm64-v8a"
+  export SHERPA_ONNX_LIB_DIR="$libs"
+  mkdir -p "$main/assets" "$libs"
+  tar -xjf "$DEPS/android.tar.bz2" -C "$main" \
+    ./jniLibs/arm64-v8a/libonnxruntime.so ./jniLibs/arm64-v8a/libsherpa-onnx-c-api.so
+  models
+  cp "$SPEAKER_MODEL" "$VOX_DIR/enroll.onnx" "$VOX_DIR/chunk_int8.onnx" "$main/assets/"
+  features=(--features local-models)
+fi
+cargo build --locked --lib --release --target aarch64-linux-android "${features[@]}"
+cp "${CARGO_TARGET_DIR:-target}/aarch64-linux-android/release/libinterpreter.so" "$libs/"
+verify_apk() {
+  ./scripts/verify-release.sh "$@" "--$edition"
+}
 build_tools="$ANDROID_HOME/build-tools/35.0.0"
 if [[ "$variant" == debug ]]; then
-  (cd android && ./gradlew --no-daemon :app:assembleDebug :app:lintDebug)
-  apk="$PWD/android/app/build/outputs/apk/debug/app-debug.apk"
+  (cd android && ./gradlew --no-daemon "-PapiOnly=$api" :app:assembleDebug :app:lintDebug)
+  apk="$output/outputs/apk/debug/app-debug.apk"
   "$build_tools/apksigner" verify --verbose "$apk"
   "$build_tools/zipalign" -c -P 16 4 "$apk"
 else
-  (cd android && ./gradlew --no-daemon :app:assembleRelease :app:lintRelease :app:testReleaseUnitTest)
-  output="$PWD/android/app/build/outputs/apk/release"
+  (cd android && ./gradlew --no-daemon "-PapiOnly=$api" :app:assembleRelease :app:lintRelease :app:testReleaseUnitTest)
+  output="$output/outputs/apk/release"
   apk="$output/app-release-unsigned.apk"
-  ./scripts/verify-release.sh "$apk" --unsigned
+  verify_apk "$apk" --unsigned
   if [[ "$variant" == release ]]; then
     # AGP already aligned the APK. Signing is local, after Gradle exits, with no
     # raw passwords in command arguments, logs, Gradle properties or the APK.
@@ -62,7 +81,7 @@ else
       --ks-key-alias "${RPA_TRANS_KEY_ALIAS:-rpa-trans}" \
       --ks-pass "file:$RPA_TRANS_PASSWORD_FILE" --v4-signing-enabled false \
       --out "$pending/app-release.apk" "$apk"
-    ./scripts/verify-release.sh "$pending/app-release.apk"
+    verify_apk "$pending/app-release.apk"
     apk="$output/app-release.apk"
     mv "$pending/app-release.apk" "$apk"
   fi

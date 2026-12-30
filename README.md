@@ -10,9 +10,20 @@ Nghe hội thoại qua micrô điện thoại, đọc phụ đề song ngữ và
 
 *Ảnh giao diện mô phỏng trên Android 15 với câu thoại và số đo minh họa.*
 
+## Chọn bản cài 0.4.0
+
+| Ứng dụng | Chế độ | Xử lý giọng nói |
+| --- | --- | --- |
+| **RPA Trans API** · biểu tượng xanh dương | Ultra Live, Dịch nhanh | Một phiên OpenAI cho phụ đề và giọng dịch. Không tải hay chạy mô hình AI trên điện thoại. |
+| **RPA Trans** · biểu tượng xanh lục | Cả bốn chế độ | Bổ sung mô hình trên máy để phân biệt hoặc tách người nói trong hai chế độ nhóm. |
+
+Hai ứng dụng có thể cài song song. Mỗi bản lưu khóa riêng bằng Android Keystore. Khi mở **RPA Trans API** lần đầu, nhập API key hoặc dùng mã phiên tạm thời. Phiên dịch dùng dịch vụ OpenAI API có tính phí. Bạn vẫn cần Internet trong suốt phiên.
+
+Với bản API, điện thoại thu âm, truyền tiếng, hiển thị phụ đề và phát qua Bluetooth. OpenAI nhận dạng lời nói bằng `gpt-realtime-whisper` và dịch trực tiếp thành giọng tiếng Việt bằng `gpt-realtime-translate`. Nếu có nhiều người, bạn sẽ nghe bản dịch chung. Ưu tiên **Ultra Live** với ngôn ngữ tự động. Khi cần dùng **Dịch nhanh**, tùy chọn tiếng Anh hoặc tiếng Trung chỉ lọc chữ Latin hoặc chữ Hán trên phụ đề gốc, nên có thể lẫn với các ngôn ngữ cùng hệ chữ.
+
 ## Dùng thử
 
-1. Nếu đang dùng bản release 0.2.0 có cùng chữ ký, cài đè bản 0.3.0 để giữ API key đã lưu. Nếu đang dùng bản debug, hãy gỡ bản đó trước khi cài release vì hai bản dùng khóa ký khác nhau. Gỡ ứng dụng sẽ xóa dữ liệu cục bộ. Các bản cập nhật release cần dùng lại cùng khóa ký.
+1. Cài APK của bản đã chọn. Nếu đã có RPA Trans 0.3.1, bạn có thể giữ nguyên và cài thêm RPA Trans API. Khi cập nhật cùng một ứng dụng, hãy dùng APK release có cùng chữ ký để giữ khóa đã lưu.
 2. Kết nối tai nghe và chọn tai nghe làm **đầu ra đa phương tiện** trên Android. Kiểm tra tên thiết bị vì cả loa Bluetooth và hệ thống trên xe cũng có thể dùng A2DP. Có thể tắt **Giọng AI qua Bluetooth** để chỉ xem chữ.
 3. Trên điện thoại cá nhân, dán [API key của dự án OpenAI](https://platform.openai.com/api-keys) bắt đầu bằng `sk-` vào ô **OpenAI API key**. Bạn cũng có thể [tạo mã tạm thời](#ma-phien) và dán `ek_…` để dùng một lần. Giữ chế độ mặc định **Ultra Live · WebRTC** và kiểm tra đã bật **Giọng AI qua Bluetooth**.
 4. Xin sự đồng ý của những người tham gia, đánh dấu xác nhận, nhấn **Bắt đầu dịch**, cấp quyền micrô. Nếu dùng API key, ứng dụng tự xin mã phiên mới từ OpenAI mỗi lần bắt đầu. Đợi dòng **Đang dịch trực tiếp** rồi đặt điện thoại gần người nói. Giữ ứng dụng trên màn hình trong suốt phiên.
@@ -85,7 +96,7 @@ Bảng **Độ trễ WebRTC** cập nhật mỗi giây. Dấu … cho biết ch�
 
 ## Dựng APK
 
-Cần Linux x86-64 hoặc macOS có bộ công cụ tương thích, Rust stable qua rustup, JDK 21, Android SDK 35, Build Tools 35.0.0, NDK 27.3.13750724, curl, unzip và tar có bzip2. Đặt `ANDROID_HOME` và `JAVA_HOME`. Script dùng Gradle Wrapper, tự tải các mô hình cùng thư viện native và kiểm tra SHA-256 trước khi đóng gói.
+Cần Linux x86-64 hoặc macOS có bộ công cụ tương thích, Rust stable qua rustup, JDK 21, Android SDK 35, Build Tools 35.0.0, NDK 27.3.13750724, curl, unzip và tar có bzip2. Đặt `ANDROID_HOME` và `JAVA_HOME`. Script dùng Gradle Wrapper. Chỉ bản đầy đủ tải mô hình và thư viện Sherpa, có đối chiếu SHA-256 trước khi đóng gói.
 
 ### Release đã ký
 
@@ -95,17 +106,19 @@ Trỏ hai biến môi trường tới tệp khóa PKCS#12 và tệp mật khẩu
 sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.3.13750724"
 export RPA_TRANS_KEYSTORE="$HOME/keys/RPA-Trans-Release.p12"
 export RPA_TRANS_PASSWORD_FILE="$HOME/private/RPA-Trans-Release.pass"
-./scripts/build-android.sh release
-adb install -r android/app/build/outputs/apk/release/app-release.apk
+./scripts/build-android.sh release api
+adb install -r android/app/build/api/outputs/apk/release/app-release.apk
 ```
 
-Rust dùng mức tối ưu 3 và LTO toàn phần. Bản release bật R8, loại tài nguyên thừa và giữ các hàm JNI được Rust gọi theo tên. APK nén cả ba mô hình. Lần đầu dùng chế độ nhóm, ứng dụng giải nén các mô hình cần thiết vào bộ nhớ riêng. **Ultra Live** và **Dịch nhanh** không cần giải nén mô hình.
+Để dựng bản đầy đủ, dùng `./scripts/build-android.sh release full`. Đường dẫn tương ứng là `android/app/build/outputs/apk/release/app-release.apk`. Lệnh cũ không có tham số thứ hai vẫn dựng bản đầy đủ.
 
-Script chạy lint và kiểm thử Android trước khi ký. [Bước kiểm tra APK](scripts/verify-release.sh) đối chiếu các mô hình với tệp gốc, kiểm tra kiến trúc ARM64, các hàm JNI, căn chỉnh và chữ ký của bản đã ký. Trước khi phân phối hãy kiểm tra trên thiết bị đích. Xem [giấy phép trong ứng dụng](android/app/src/main/assets/licenses/NOTICE.txt).
+Rust dùng mức tối ưu 3 và LTO toàn phần. Bản release bật R8, loại tài nguyên thừa và giữ các hàm JNI được Rust gọi theo tên. APK đầy đủ nén cả ba mô hình. Lần đầu dùng chế độ nhóm, ứng dụng giải nén các mô hình cần thiết vào bộ nhớ riêng. **Ultra Live** và **Dịch nhanh** không cần giải nén mô hình.
+
+Script chạy lint và kiểm thử Android trước khi ký. [Bước kiểm tra APK](scripts/verify-release.sh) kiểm tra kiến trúc ARM64, các hàm JNI, căn chỉnh và chữ ký. Bước này từ chối bản API nếu chứa mô hình hoặc liên kết với thư viện suy luận cục bộ. Với bản đầy đủ, nó đối chiếu từng mô hình với tệp gốc. Trước khi phân phối hãy kiểm tra trên thiết bị đích. Xem [giấy phép trong ứng dụng](android/app/src/main/assets/licenses/NOTICE.txt).
 
 ### Kiểm thử và CI
 
-Chạy `./scripts/build-android.sh release-unsigned` để kiểm tra bản tối ưu khi không có khóa ký. APK chưa ký không cài được trực tiếp. Chạy `./scripts/build-android.sh debug` để tạo `android/app/build/outputs/apk/debug/app-debug.apk`. [GitHub Actions](https://github.com/OrgGem/rpa-trans/actions/workflows/android.yml) kiểm tra cả hai cấu hình và chỉ cung cấp bản debug để thử nghiệm.
+Chạy `./scripts/build-android.sh release-unsigned api` hoặc `./scripts/build-android.sh release-unsigned full` để kiểm tra bản tối ưu khi không có khóa ký. APK chưa ký không cài được trực tiếp. Chạy `./scripts/build-android.sh debug` để tạo `android/app/build/outputs/apk/debug/app-debug.apk`. [GitHub Actions](https://github.com/OrgGem/rpa-trans/actions/workflows/android.yml) kiểm tra cả hai cấu hình và chỉ cung cấp bản debug để thử nghiệm.
 
 ## Mã nguồn và kiểm thử
 
@@ -118,10 +131,13 @@ Chạy `./scripts/build-android.sh release-unsigned` để kiểm tra bản tố
 cargo fmt --check
 cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked --lib
+cargo test --locked --no-default-features --lib
+./scripts/test-jni.sh api
 # Linux x86-64, kiểm tra với các mô hình và mẫu đi kèm từ bản phát hành sherpa-onnx
 ./scripts/test-models.sh
 ./scripts/test-jni.sh
 # Sau khi dựng APK
+(cd android && ./gradlew -PapiOnly=true :app:testDebugUnitTest)
 (cd android && ./gradlew :app:testDebugUnitTest)
 ```
 

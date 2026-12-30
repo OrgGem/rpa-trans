@@ -34,6 +34,17 @@ public final class JniSmoke implements Engine.Listener {
         JniSmoke check = new JniSmoke();
         Engine engine = new Engine(check);
         if (engine.start("bad", 0, 0, false, "") != 0) throw new AssertionError();
+        if (args.length == 1 && args[0].equals("api")) {
+            // Reject model-dependent modes synchronously, before enrollment or any network I/O.
+            for (int mode : new int[]{1, 2}) {
+                if (engine.start("ek_fixture", 0, mode, true, "") != 0) {
+                    throw new AssertionError("Unexpected group session in API-only build");
+                }
+            }
+            if (!check.events.isEmpty()) throw new AssertionError("Unexpected callback");
+            System.out.println("API-only JNI levels and group mode rejection passed");
+            return;
+        }
         long id = engine.start("ek_fixture", 0, 2, false, "");
         if (id <= 0) throw new AssertionError();
         check.await(0);

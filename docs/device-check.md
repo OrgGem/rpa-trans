@@ -6,6 +6,8 @@ Ghi phiên bản APK, điện thoại, Android, tên tai nghe, mạng, chế đ�
 
 | Tình huống | Thao tác | Quan sát cần ghi |
 | --- | --- | --- |
+| Cài song song bản API | Trên máy có bản đầy đủ 0.3.1, cài RPA Trans API. Mở từng biểu tượng rồi đổi hoặc xóa khóa riêng của bản API. | Bản xanh dương chỉ có Ultra Live và Dịch nhanh. Khóa đã lưu và bốn chế độ của bản xanh lục không đổi. |
+| Bản API không có mô hình trên máy | Thử tiếng Anh và Trung ở Ultra Live rồi Dịch nhanh. Ngắt mạng, dừng và thử mở lại. | Mỗi lần chỉ mở một phiên dịch. Khi mất mạng phải có báo lỗi. Không có bước tải mô hình hay thu mẫu giọng. |
 | Khởi động Ultra Live sau khi cài 0.3.1 | Cài đè APK release lên 0.3.0. Tắt hẳn ứng dụng, mở lại và bắt đầu Ultra Live với phụ đề. Dừng rồi thử lại từ lúc mở ứng dụng với tai nghe và giọng AI. | Cả hai lần đều qua bước “Đang kết nối Ultra Live” và đến “Đang dịch trực tiếp” khi mạng, mã phiên và thiết bị hợp lệ. Không bị văng ở lần nạp WebRTC đầu tiên. |
 | Nâng cấp từ 0.2.0 | Cài đè APK release 0.3.0 trên bản 0.2.0 đã lưu API key. | Còn trạng thái đã lưu, mở được phiên mới với Ultra Live được chọn sẵn. |
 | Ultra Live liên tục | Đợi “Đang dịch trực tiếp”. Đọc liên tục 20–30 giây bằng tiếng Anh, thử lại với tiếng Trung và so sánh cùng nội dung ở Dịch nhanh, Tự động. | Ghi xem đã nghe tiếng Việt trước khi người nói dừng hay chưa, thời điểm phụ đề Việt xuất hiện, RTT, bộ đệm, giọng đầu tiên và độ trễ cảm nhận. Tách số đo minh họa khỏi số đo thực. |

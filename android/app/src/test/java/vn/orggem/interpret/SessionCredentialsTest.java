@@ -117,6 +117,15 @@ public class SessionCredentialsTest implements Session.Ui {
 
     @Test public void badReplacementCannotOverwriteExistingKey() {
         stored = "sk-proj-old-fixture";
+        if (BuildConfig.API_ONLY) {
+            for (int mode : new int[]{1, 2}) {
+                session.begin(NEW_KEY, 0, mode, false);
+                shadowOf(Looper.getMainLooper()).idle();
+                assertTrue(error.contains("Bản API"));
+                assertEquals(0, reads + writes + exchanges);
+                error = null;
+            }
+        }
         reject = true;
         session.begin(NEW_KEY, 0, 0, false);
         shadowOf(Looper.getMainLooper()).idle();

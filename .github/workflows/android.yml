@@ -35,6 +35,12 @@ jobs:
         run: cd android && ./gradlew --no-daemon :app:testDebugUnitTest
       - name: Test and verify optimized APK without signing secrets
         run: ./scripts/build-android.sh release-unsigned
+      - name: Verify API release with full-model artifacts still in the checkout
+        run: |
+          cargo clippy --locked --no-default-features --all-targets -- -D warnings
+          cargo test --locked --no-default-features --lib
+          ./scripts/test-jni.sh api
+          ./scripts/build-android.sh release-unsigned api
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: RPA-Trans-arm64-debug

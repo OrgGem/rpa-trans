@@ -40,6 +40,13 @@ public class MainActivityTest {
     @Test public void modelExtractionIsLazyAndRepairsTruncatedFiles() throws IOException {
         MainActivity activity = launch();
         try (Session session = new Session(activity, Runnable::run, activity, false)) {
+            if (BuildConfig.API_ONLY) {
+                assertThrows(IOException.class, () -> session.prepareModels(1));
+                assertThrows(IOException.class, () -> session.prepareModels(2));
+                for (String asset : activity.getAssets().list("")) assertFalse(asset.endsWith(".onnx"));
+                assertFalse(new File(activity.getNoBackupFilesDir(), "models-v1").exists());
+                return;
+            }
             File dir = new File(session.prepareModels(0));
             File camp = new File(dir, "camp.onnx");
             File enroll = new File(dir, "enroll.onnx");
@@ -67,6 +74,12 @@ public class MainActivityTest {
         RadioGroup mode = activity.findViewById(R.id.mode);
         TextView cost = activity.findViewById(R.id.cost);
         View hint = activity.findViewById(R.id.filter_hint);
+        assertEquals(BuildConfig.API_ONLY ? 2 : 4, mode.getChildCount());
+        if (BuildConfig.API_ONLY) {
+            assertEquals("RPA Trans API", activity.getString(R.string.app_name));
+            assertTrue(find(activity, "Nói cùng lúc").isEmpty());
+            assertTrue(find(activity, "Nói lần lượt").isEmpty());
+        }
         assertEquals(source.getChildAt(0).getId(), source.getCheckedRadioButtonId());
         assertEquals(mode.getChildAt(0).getId(), mode.getCheckedRadioButtonId());
         assertEquals(3, activity.selectedMode());
@@ -81,11 +94,11 @@ public class MainActivityTest {
         assertTrue(cost.getText().toString().startsWith("1 phiên"));
         for (int i = 1; i <= 2; i++) {
             source.getChildAt(i).performClick();
-            mode.getChildAt(i + 1).performClick();
-            assertEquals(i, activity.selectedMode());
+            if (!BuildConfig.API_ONLY) mode.getChildAt(i + 1).performClick();
+            assertEquals(BuildConfig.API_ONLY ? 0 : i, activity.selectedMode());
             assertEquals(i, activity.selectedSource());
             assertEquals(View.VISIBLE, hint.getVisibility());
-            assertTrue(cost.getText().toString().startsWith("3 phiên"));
+            assertTrue(cost.getText().toString().startsWith(BuildConfig.API_ONLY ? "1 phiên" : "3 phiên"));
         }
         mode.getChildAt(0).performClick();
         assertEquals(3, activity.selectedMode());
@@ -213,7 +226,7 @@ public class MainActivityTest {
         Session stale = new Session(activity, Runnable::run, activity, false);
         stale.onText(0, false, "Unwanted");
         stale.close();
-        activity.showLive(0, 1, true);
+        activity.showLive(0, BuildConfig.API_ONLY ? 0 : 1, true);
         stale.onText(1, false, "Unwanted");
         shadowOf(Looper.getMainLooper()).idle();
         assertTrue(find(activity, "Unwanted").isEmpty());
@@ -221,11 +234,11 @@ public class MainActivityTest {
         String[] input = {"When are we going to start?", "九点半，来得及。", "Great, see you then!"};
         String[] output = {"Khi nào chúng ta bắt đầu?", "Chín giờ rưỡi, vẫn kịp mà.",
                 "Tuyệt, hẹn gặp lại lúc đó!"};
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < (BuildConfig.API_ONLY ? 1 : 3); i++) {
             activity.transcript(i, true, input[i]);
             activity.transcript(i, false, output[i]);
         }
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < (BuildConfig.API_ONLY ? 1 : 3); i++) {
             assertEquals(1, find(activity, input[i]).size());
             assertEquals(1, find(activity, output[i]).size());
         }

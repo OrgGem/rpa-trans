@@ -71,16 +71,21 @@ impl Filter {
                 Source::Chinese if latin >= 5 => Some(false),
                 Source::English if han => Some(false),
                 Source::English if latin >= 2 => {
-                    let short = self
+                    // API-only builds can filter based on the transcript's
+                    // script, but never load a local language classifier.
+                    let latin_only = self
                         .recent
                         .chars()
                         .all(|c| c.is_ascii() || "’“”…".contains(c));
+                    #[cfg(feature = "whatlang")]
                     let english = match whatlang::detect(&self.recent) {
                         Some(info) if info.is_reliable() || latin >= 18 => {
                             info.lang() == whatlang::Lang::Eng
                         }
-                        _ => short,
+                        _ => latin_only,
                     };
+                    #[cfg(not(feature = "whatlang"))]
+                    let english = latin_only;
                     Some(english)
                 }
                 _ => self.allow,

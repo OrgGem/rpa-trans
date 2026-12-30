@@ -16,18 +16,16 @@ tokio = { version = "1", features = ["rt", "net", "sync", "time", "macros"] }
 tokio-tungstenite = { version = "0.28", features = ["rustls-tls-webpki-roots"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
-whatlang = "0.16"
-
-[target.'cfg(target_os = "android")'.dependencies]
-sherpa-onnx = {version = "=2.0.4", default-features = false, features = ["shared"]}
-sherpa-onnx-sys = {version = "=2.0.4", default-features = false, features = ["shared"]}
-
-[features]
-host-models = ["dep:sherpa-onnx", "dep:sherpa-onnx-sys"]
-
-[target.'cfg(not(target_os = "android"))'.dependencies]
+whatlang = {version = "0.16", optional = true}
 sherpa-onnx = {version = "=2.0.4", default-features = false, features = ["shared"], optional = true}
 sherpa-onnx-sys = {version = "=2.0.4", default-features = false, features = ["shared"], optional = true}
+
+[features]
+# Host tests keep transcript language detection without requiring native binaries.
+# Android selects --features local-models (full) or --no-default-features (API).
+default = ["whatlang"]
+local-models = ["whatlang", "dep:sherpa-onnx", "dep:sherpa-onnx-sys"]
+host-models = ["local-models"]
 
 [profile.release]
 strip = true

@@ -52,7 +52,8 @@ public final class MainActivity extends Activity implements Session.Ui {
     private static final String[] LANG = {"Tự động", "Tiếng Anh", "Tiếng Trung"};
     // Session and the native engine use stable method IDs independent of display order.
     private static final int ULTRA = Session.ULTRA;
-    private static final int[] MODE_ORDER = {ULTRA, 0, 1, 2};
+    private static final int[] MODE_ORDER = BuildConfig.API_ONLY
+            ? new int[]{ULTRA, 0} : new int[]{ULTRA, 0, 1, 2};
     private static final String[] MODE = {"Dịch nhanh", "Nói lần lượt", "Nói cùng lúc", "Ultra Live"};
     private static final int WRAP = LinearLayout.LayoutParams.WRAP_CONTENT;
     private static final int FILL = LinearLayout.LayoutParams.MATCH_PARENT;
@@ -115,7 +116,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         ImageView icon = new ImageView(this);
         icon.setImageResource(R.drawable.ic_trans);
         brand.addView(icon, dp(38), dp(38));
-        TextView name = text("RPA Trans", 22, INK, true);
+        TextView name = text(getString(R.string.app_name), 22, INK, true);
         name.setPadding(dp(10), 0, dp(4), 0);
         brand.addView(name, flex());
         brand.addView(text("→  Tiếng Việt", 13, TEAL, true));
@@ -154,7 +155,8 @@ public final class MainActivity extends Activity implements Session.Ui {
         settings.addView(text("Chế độ dịch", 15, INK, true));
         mode = new RadioGroup(this);
         mode.setId(R.id.mode);
-        String[] details = {"Có thể lọc tiếng Anh hoặc tiếng Trung.",
+        String[] details = {BuildConfig.API_ONLY ? "Dùng WebSocket khi mạng chặn WebRTC."
+                : "Có thể lọc tiếng Anh hoặc tiếng Trung.",
                 "Tự phân biệt tối đa 3 người thay phiên nói.",
                 "Thử nghiệm với 3 người, mỗi người nói mẫu 4 giây.",
                 "Dịch khi đang nghe, tự nhận ngôn ngữ."};
@@ -205,7 +207,9 @@ public final class MainActivity extends Activity implements Session.Ui {
             source.addView(option, new RadioGroup.LayoutParams(0, WRAP, 1));
         }
         add(settings, source, 10);
-        filterHint = text("Lọc theo phụ đề gốc có thể làm bản dịch đến chậm hoặc bỏ sót lời.", 13, MUTED, false);
+        filterHint = text(BuildConfig.API_ONLY
+                ? "Lọc theo chữ Latin hoặc chữ Hán trong phụ đề gốc. Có thể nhầm ngôn ngữ hoặc chậm hơn Tự động."
+                : "Lọc theo phụ đề gốc có thể làm bản dịch đến chậm hoặc bỏ sót lời.", 13, MUTED, false);
         filterHint.setId(R.id.filter_hint);
         add(settings, filterHint, 7);
         source.setOnCheckedChangeListener((g, id) -> filterHint.setVisibility(
@@ -222,7 +226,8 @@ public final class MainActivity extends Activity implements Session.Ui {
             source.setVisibility(ultra ? View.GONE : View.VISIBLE);
             filterHint.setVisibility(selectedSource() == 0 ? View.GONE : View.VISIBLE);
             boolean multi = multiSpeaker(selectedMode());
-            cost.setText(multi ? "3 phiên OpenAI đồng thời, tính phí riêng từng phiên."
+            cost.setText(BuildConfig.API_ONLY ? "1 phiên OpenAI có tính phí. Dịch chung các giọng nói."
+                    : multi ? "3 phiên OpenAI đồng thời, tính phí riêng từng phiên."
                     : "1 phiên OpenAI có tính phí.");
             cost.setTextColor(multi ? 0xFF874914 : TEAL);
             cost.setBackground(shape(multi ? 0xFFFFEDD8 : PALE, 9, 0));

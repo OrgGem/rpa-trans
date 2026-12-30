@@ -2,6 +2,10 @@ plugins {
     id 'com.android.application'
 }
 
+// Build the API edition independently, even in a checkout containing the full models.
+def apiOnly = providers.gradleProperty("apiOnly").orElse("false").get().toBoolean()
+if (apiOnly) layout.buildDirectory.set(file("build/api"))
+
 android {
     namespace 'vn.orggem.interpret'
     compileSdk 35
@@ -9,15 +13,21 @@ android {
     ndkVersion '27.3.13750724'
 
     defaultConfig {
-        applicationId 'vn.orggem.interpret'
+        applicationId(apiOnly ? 'vn.orggem.interpret.api' : 'vn.orggem.interpret')
         minSdk 28
         targetSdk 35
-        versionCode 4
-        versionName '0.3.1'
+        versionCode 5
+        versionName '0.4.0'
+        buildConfigField 'boolean', 'API_ONLY', apiOnly.toString()
+        resValue 'string', 'app_name', apiOnly ? 'RPA Trans API' : 'RPA Trans'
+        resValue 'color', 'icon_background', apiOnly ? '#164382' : '#083F40'
+        resValue 'color', 'icon_wave', apiOnly ? '#AAEDFF' : '#92F6CE'
         ndk {
             abiFilters 'arm64-v8a'
         }
     }
+
+    buildFeatures { buildConfig true }
 
     buildTypes {
         release {
@@ -42,12 +52,25 @@ android {
 def sessionAssets = layout.buildDirectory.dir('generated/sessionAssets')
 def copySessionConfig = tasks.register('copySessionConfig', Sync) {
     from rootProject.file('../scripts/session.json')
+    if (apiOnly) {
+        from('src/main/assets') {
+            include 'licenses/Apache-2.0.txt', 'licenses/Rust.txt', 'licenses/WebRTC.txt'
+        }
+        from(rootProject.file('../LICENSE')) {
+            into 'licenses'
+            rename { 'Application.txt' }
+        }
+    }
     into sessionAssets
+}
+if (apiOnly) {
+    android.sourceSets.main.assets.setSrcDirs([])
+    android.sourceSets.main.jniLibs.setSrcDirs(['src/api/jniLibs'])
 }
 android.sourceSets.main.assets.srcDir(sessionAssets)
 
 // Fail during packaging instead of crashing when Android first loads JNI.
-def nativeFiles = [
+def nativeFiles = apiOnly ? [file('src/api/jniLibs/arm64-v8a/libinterpreter.so')] : [
     'jniLibs/arm64-v8a/libinterpreter.so',
     'jniLibs/arm64-v8a/libsherpa-onnx-c-api.so',
     'jniLibs/arm64-v8a/libonnxruntime.so',
@@ -60,7 +83,7 @@ def verifyNative = tasks.register('verifyNative') {
     doLast {
         def missing = nativeFiles.findAll { !it.isFile() || !it.length() }
         if (missing) {
-            throw new GradleException("Build the Rust library and install model assets first. Missing: " +
+            throw new GradleException("Run scripts/build-android.sh for this edition first. Missing: " +
                 missing.collect { it.name }.join(', '))
         }
     }

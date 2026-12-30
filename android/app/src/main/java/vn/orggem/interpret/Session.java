@@ -56,6 +56,10 @@ final class Session implements AutoCloseable, Engine.Listener, PhoneAudio.Listen
     // All start/stop work is serialized, even if Rust signals readiness before start returns.
     void begin(String credential, int source, int mode, boolean voice) {
         if (closed) return;
+        if (BuildConfig.API_ONLY && mode != 0 && mode != ULTRA) {
+            onStatus(2, "Bản API chỉ hỗ trợ Ultra Live và Dịch nhanh.");
+            return;
+        }
         if (mode == ULTRA) {
             beginLive(credential, new RtcCall(app, voice, worker, this, this::onMetrics));
             return;
@@ -63,7 +67,7 @@ final class Session implements AutoCloseable, Engine.Listener, PhoneAudio.Listen
         worker.execute(() -> {
             if (closed) return;
             try {
-                String directory = prepareModels(mode);
+                String directory = BuildConfig.API_ONLY ? "" : prepareModels(mode);
                 if (closed) return;
                 String token = tokenForStart(credential);
                 if (closed || token == null) return;
@@ -138,6 +142,7 @@ final class Session implements AutoCloseable, Engine.Listener, PhoneAudio.Listen
     // Compressed assets cannot be opened with openFd(). Only expand the files
     // needed for this mode. Bump the cache version if the pinned models change.
     String prepareModels(int mode) throws IOException {
+        if (BuildConfig.API_ONLY) throw new IOException("Local models unavailable");
         File directory = new File(app.getNoBackupFilesDir(), "models-v1");
         if (mode == 0 || mode == ULTRA) return directory.getAbsolutePath();
         if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException();
