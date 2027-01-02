@@ -10,7 +10,7 @@ Nghe hội thoại qua micrô điện thoại, đọc phụ đề song ngữ và
 
 *Ảnh giao diện mô phỏng trên Android 15 với câu thoại và số đo minh họa.*
 
-## Chọn bản cài 0.4.0
+## Chọn bản cài 0.4.1
 
 | Ứng dụng | Chế độ | Xử lý giọng nói |
 | --- | --- | --- |
@@ -24,10 +24,16 @@ Với bản API, điện thoại thu âm, truyền tiếng, hiển thị phụ �
 ## Dùng thử
 
 1. Cài APK của bản đã chọn. Nếu đã có RPA Trans 0.3.1, bạn có thể giữ nguyên và cài thêm RPA Trans API. Khi cập nhật cùng một ứng dụng, hãy dùng APK release có cùng chữ ký để giữ khóa đã lưu.
-2. Kết nối tai nghe và chọn tai nghe làm **đầu ra đa phương tiện** trên Android. Kiểm tra tên thiết bị vì cả loa Bluetooth và hệ thống trên xe cũng có thể dùng A2DP. Có thể tắt **Giọng AI qua Bluetooth** để chỉ xem chữ.
+2. Kết nối tai nghe và chọn tai nghe làm **đầu ra đa phương tiện** trên Android. Kiểm tra tên thiết bị vì cả loa Bluetooth và hệ thống trên xe cũng có thể dùng A2DP. Nếu mở ứng dụng trước khi kết nối tai nghe, màn hình cài đặt sẽ cập nhật khi tai nghe sẵn sàng. Nếu bạn đã tự tắt **Giọng AI qua Bluetooth** để chỉ xem chữ, hãy bật lại khi muốn nghe.
 3. Trên điện thoại cá nhân, dán [API key của dự án OpenAI](https://platform.openai.com/api-keys) bắt đầu bằng `sk-` vào ô **OpenAI API key**. Bạn cũng có thể [tạo mã tạm thời](#ma-phien) và dán `ek_…` để dùng một lần. Giữ chế độ mặc định **Ultra Live · WebRTC** và kiểm tra đã bật **Giọng AI qua Bluetooth**.
 4. Xin sự đồng ý của những người tham gia, đánh dấu xác nhận, nhấn **Bắt đầu dịch**, cấp quyền micrô. Nếu dùng API key, ứng dụng tự xin mã phiên mới từ OpenAI mỗi lần bắt đầu. Đợi dòng **Đang dịch trực tiếp** rồi đặt điện thoại gần người nói. Giữ ứng dụng trên màn hình trong suốt phiên.
 5. Chờ nghe hết câu cuối trước khi nhấn **Dừng dịch**. Nút này bỏ ngay phần đang chờ phát. Chọn **Xóa phụ đề và quay lại** để bắt đầu phiên mới.
+
+### Đặt điện thoại gần người nói, nghe dịch qua tai nghe
+
+Trong **Ultra Live** và **Dịch nhanh**, đợi dòng **Micrô điện thoại → tai nghe Bluetooth**. Dòng này chỉ hiện khi ứng dụng đã xác nhận Android đang thu bằng micrô tích hợp và phát qua Bluetooth. Bạn có thể đeo tai nghe và đặt điện thoại trên bàn gần người nói.
+
+Ứng dụng yêu cầu đường phát đa phương tiện A2DP hoặc LE Audio, tránh dùng đường gọi thoại kèm micrô tai nghe. Nếu có nhiều đầu ra Bluetooth, hãy chọn đúng tai nghe trong trình chọn đầu ra đa phương tiện của Android trước khi bắt đầu. Nếu chỉ có kết nối cuộc gọi, hãy bật âm thanh đa phương tiện cho tai nghe. Nếu máy vẫn không cho phép tách đường thu và phát, bạn có thể tắt giọng AI để đọc phụ đề.
 
 ## Quản lý API key trên điện thoại
 
@@ -92,7 +98,7 @@ Bảng **Độ trễ WebRTC** cập nhật mỗi giây. Dấu … cho biết ch�
 - **Giọng nói.** [Realtime Translation](https://developers.openai.com/cookbook/examples/voice_solutions/realtime_translation_guide/readme) phỏng theo cao độ, sắc thái và nhịp điệu. Độ giống và sự ổn định của giọng thay đổi theo nguồn thu. Không có chức năng sao chép chính xác giọng thật hay lưu danh tính qua các phiên.
 - **Độ trễ.** Chế độ lần lượt đợi tối đa 1,8 giây để phân tích mỗi cửa sổ, cộng thêm thời gian mạng, dịch và phát. Lượt ngắn dễ nhận nhầm người. Với một micrô, giọng giống nhau, tiếng ồn và nói chồng vẫn có thể gây lẫn, trùng hoặc mất lời. Chế độ cùng lúc có thể chậm hơn thời gian thực trên một số máy.
 - **Quyền riêng tư.** Sau khi bắt đầu dịch, âm thanh được truyền liên tục đến OpenAI qua WebRTC ở Ultra Live hoặc WebSocket bảo mật ở các chế độ khác, kể cả khoảng lặng. App không lưu file ghi âm hoặc lịch sử hội thoại. Rời ứng dụng sẽ dừng micrô và xóa phụ đề khi màn hình ứng dụng bị ẩn. Cách nhà cung cấp xử lý dữ liệu tuân theo [chính sách API](https://developers.openai.com/api/docs/guides/your-data).
-- **Bluetooth.** App thử đường phát bằng âm thanh im lặng rồi kiểm tra lại trong khi chạy. Nếu phát hiện mất kết nối hoặc đổi đầu ra, app dừng phiên. Android có thể chuyển hướng phần đệm âm thanh trước khi báo thay đổi. Dùng chế độ phụ đề nếu không thể chấp nhận rủi ro này.
+- **Bluetooth.** Ứng dụng thử đường phát bằng âm thanh im lặng và kiểm tra lại đường thu, phát trong khi chạy. Nếu phát hiện Android chuyển sang micrô tai nghe, mất kết nối hoặc đổi đầu ra, ứng dụng dừng phiên. Android có thể chuyển hướng phần đệm âm thanh trước khi báo thay đổi. Dùng chế độ phụ đề nếu không thể chấp nhận rủi ro này.
 
 ## Dựng APK
 

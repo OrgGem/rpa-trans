@@ -35,6 +35,8 @@ final class Session implements AutoCloseable, Engine.Listener, PhoneAudio.Listen
     private final TranslationToken exchange;
     private volatile boolean closed;
     private boolean audioRequested;
+    private boolean audioReady;
+    private String pendingReady;
     private Engine engine;
     private LiveCall live;
     private long id;
@@ -193,7 +195,24 @@ final class Session implements AutoCloseable, Engine.Listener, PhoneAudio.Listen
                     }
                 });
             }
+            // The Rust engine can connect before Android has finished routing.
+            // Ultra Live verifies its own devices before emitting status 3.
+            if (code == 3 && audioRequested && !audioReady) {
+                pendingReady = message == null ? "" : message;
+                return;
+            }
             ui.status(code, message);
+        });
+    }
+
+    @Override public void onAudioReady() {
+        main.post(() -> {
+            if (closed) return;
+            audioReady = true;
+            if (pendingReady != null) {
+                ui.status(3, pendingReady);
+                pendingReady = null;
+            }
         });
     }
 

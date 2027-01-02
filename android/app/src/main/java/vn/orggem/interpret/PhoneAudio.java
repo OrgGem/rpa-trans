@@ -25,6 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Single-use, foreground only. The audio worker owns the devices, including their release. */
 final class PhoneAudio implements AutoCloseable {
     interface Listener {
+        void onAudioReady();
         /** Fresh 40 ms packet, mono PCM16LE. Enqueue only, never block on network I/O. */
         void onInput(byte[] pcm);
         void onAudioError(String message);
@@ -53,7 +54,7 @@ final class PhoneAudio implements AutoCloseable {
     private AudioTrack track;
     private AudioFocusRequest focus;
     private boolean listeningForDisconnect;
-    private int outputId;
+    private final AudioRoutes.MediaOutput outputRoute;
 
     private final BroadcastReceiver disconnect = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -67,23 +68,13 @@ final class PhoneAudio implements AutoCloseable {
         this.context = context.getApplicationContext();
         this.manager = this.context.getSystemService(AudioManager.class);
         this.voice = voice;
+        this.outputRoute = voice ? AudioRoutes.mediaOutput(manager) : null;
         this.listener = listener;
-    }
-
-    private static boolean bluetooth(AudioDeviceInfo device) {
-        return device != null && device.isSink()
-                && (device.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
-                || (Build.VERSION.SDK_INT >= 31 && device.getType() == AudioDeviceInfo.TYPE_BLE_HEADSET));
     }
 
     /** A hint for the UI. The actual active media route must be verified separately. */
     static boolean available(Context context) {
-        AudioManager audio = context.getSystemService(AudioManager.class);
-        if (audio == null) return false;
-        for (AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
-            if (bluetooth(device)) return true;
-        }
-        return false;
+        return AudioRoutes.mediaOutput(context.getSystemService(AudioManager.class)) != null;
     }
 
     /** Called once on a worker after the Activity obtains RECORD_AUDIO. */
@@ -99,6 +90,9 @@ final class PhoneAudio implements AutoCloseable {
             if (closed.get()) return;
             openMic();
             if (closed.get()) return;
+            awaitRoutes();
+            if (closed.get()) return;
+            listener.onAudioReady();
             new Thread(this::pump, "interpret-audio").start();
             handedOff = true;
         } catch (SecurityException ex) {
@@ -117,13 +111,7 @@ final class PhoneAudio implements AutoCloseable {
 
     @SuppressLint("MissingPermission") // Permission is requested by the Activity before start().
     private void openMic() throws Exception {
-        AudioDeviceInfo builtin = null;
-        for (AudioDeviceInfo device : manager.getDevices(AudioManager.GET_DEVICES_INPUTS)) {
-            if (device.getType() == AudioDeviceInfo.TYPE_BUILTIN_MIC) {
-                builtin = device;
-                break;
-            }
-        }
+        AudioDeviceInfo builtin = AudioRoutes.builtin(manager);
         int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT);
         if (builtin == null || min <= 0) throw new Exception(MIC);
@@ -137,7 +125,7 @@ final class PhoneAudio implements AutoCloseable {
     }
 
     private void openOutput() throws Exception {
-        if (!available(context)) throw new Exception(BLUETOOTH);
+        if (outputRoute == null) throw new Exception(BLUETOOTH);
         AudioAttributes attributes = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
@@ -163,24 +151,32 @@ final class PhoneAudio implements AutoCloseable {
                 .setAudioFormat(format(AudioFormat.CHANNEL_OUT_MONO))
                 .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(min).build();
 
-        // Use Android's selected media destination, never guess among paired devices.
-        // getRoutedDevice() is meaningful only after playback begins.
         track.play();
-        ByteBuffer silence = ByteBuffer.allocate(min);
-        long deadline = SystemClock.elapsedRealtime() + 1500;
+    }
+
+    // Opening the mic can change the playback route. Verify both together, before
+    // allowing any microphone samples out or writing any translated speech.
+    private void awaitRoutes() throws Exception {
+        ByteBuffer silence = voice ? ByteBuffer.allocate(track.getBufferSizeInFrames() * 2) : null;
+        short[] discard = new short[mic.getBufferSizeInFrames()];
+        long deadline = SystemClock.elapsedRealtime() + 3000;
+        boolean inputOk = false;
         while (!closed.get() && SystemClock.elapsedRealtime() < deadline) {
-            silence.clear();
-            if (track.write(silence, min, AudioTrack.WRITE_NON_BLOCKING) < 0) {
-                throw new Exception(PLAYBACK);
+            if (voice) {
+                silence.clear();
+                if (track.write(silence, silence.capacity(), AudioTrack.WRITE_NON_BLOCKING) < 0) {
+                    throw new Exception(PLAYBACK);
+                }
             }
+            inputOk = AudioRoutes.phoneMic(mic.getRoutedDevice());
+            boolean outputOk = !voice || outputRoute.ready(track);
+            if (mic.read(discard, 0, discard.length, AudioRecord.READ_NON_BLOCKING) < 0) {
+                throw new Exception(MIC);
+            }
+            if (inputOk && outputOk) return;
             Thread.sleep(10);
-            AudioDeviceInfo active = track.getRoutedDevice();
-            if (bluetooth(active)) {
-                outputId = active.getId();
-                return;
-            }
         }
-        if (!closed.get()) throw new Exception(BLUETOOTH);
+        if (!closed.get()) throw new Exception(inputOk ? BLUETOOTH : MIC);
     }
 
     /** Takes ownership of pcm. Never waits for hardware or discards words silently. */
@@ -222,8 +218,7 @@ final class PhoneAudio implements AutoCloseable {
                     if (current == null || !current.hasRemaining()) current = nextOutput();
                     silence.clear();
                     ByteBuffer output = current == null ? silence : current;
-                    AudioDeviceInfo active = track.getRoutedDevice();
-                    if (!bluetooth(active) || active.getId() != outputId) {
+                    if (!outputRoute.matches(track.getRoutedDevice())) {
                         fail(ROUTE_LOST);
                         return;
                     }
@@ -244,8 +239,7 @@ final class PhoneAudio implements AutoCloseable {
                 }
                 filled += count;
                 if (filled == PACKET) {
-                    AudioDeviceInfo source = mic.getRoutedDevice();
-                    if (source == null || source.getType() != AudioDeviceInfo.TYPE_BUILTIN_MIC) {
+                    if (!AudioRoutes.phoneMic(mic.getRoutedDevice())) {
                         fail(MIC);
                         return;
                     }

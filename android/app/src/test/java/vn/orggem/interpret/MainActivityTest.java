@@ -7,6 +7,8 @@ import android.Manifest;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.os.Looper;
 import android.view.View;
 import android.view.WindowManager;
@@ -111,12 +113,66 @@ public class MainActivityTest {
         assertEquals(View.VISIBLE, hint.getVisibility());
     }
 
+    @Test public void setupFollowsMediaHeadsetUntilUserChoosesCaptions() {
+        MainActivity activity = launch();
+        var manager = shadowOf(activity.getSystemService(AudioManager.class));
+        CompoundButton voice = activity.findViewById(R.id.voice);
+        AudioDeviceInfo headset = AudioDevices.device(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, 12, true);
+        manager.addOutputDevice(AudioDevices.device(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, 11, true), true);
+        assertFalse(voice.isChecked());
+        manager.addOutputDevice(headset, true);
+        assertTrue(voice.isChecked());
+        assertEquals(1, find(activity, "đầu ra đa phương tiện").size());
+        manager.removeOutputDevice(headset, true);
+        assertFalse(voice.isChecked());
+        manager.addOutputDevice(headset, true);
+        voice.performClick();
+        assertFalse(voice.isChecked());
+        manager.removeOutputDevice(headset, true);
+        manager.addOutputDevice(headset, true);
+        assertFalse(voice.isChecked());
+    }
+
+    @Test public void resumeRescansDevicesAndPreservesExplicitVoiceRequest() {
+        var controller = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity activity = controller.get();
+        var manager = shadowOf(activity.getSystemService(AudioManager.class));
+        CompoundButton voice = activity.findViewById(R.id.voice);
+        AudioDeviceInfo headset = AudioDevices.device(AudioDeviceInfo.TYPE_BLE_HEADSET, 14, true);
+        controller.pause();
+        manager.addOutputDevice(headset, true);
+        assertFalse(voice.isChecked());
+        controller.resume();
+        assertTrue(voice.isChecked());
+        voice.performClick();
+        voice.performClick();
+        manager.removeOutputDevice(headset, true);
+        assertTrue(voice.isChecked());
+    }
+
+    @Test public void headsetChangesCannotSwitchALiveCaptionSessionToSpeech() {
+        MainActivity activity = launch();
+        var manager = shadowOf(activity.getSystemService(AudioManager.class));
+        CompoundButton voice = activity.findViewById(R.id.voice);
+        activity.showLive(0, 0, false);
+        manager.addOutputDevice(AudioDevices.device(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, 12, true), true);
+        assertFalse(voice.isChecked());
+        activity.status(3, "");
+        assertEquals(1, find(activity, "Micrô điện thoại → phụ đề").size());
+        activity.status(2, "Đã dừng");
+        assertTrue(find(activity, "Micrô điện thoại → phụ đề").isEmpty());
+        activity.findViewById(R.id.action).performClick();
+        assertTrue(voice.isChecked());
+    }
+
     @Test public void ultraShowsIncomingTranslationBeforeSourceTextAndClearsMetrics() throws IOException {
         MainActivity activity = launch();
         activity.showLive(0, 3, true);
         TextView metrics = activity.findViewById(R.id.latency);
         assertNotNull(metrics);
+        assertTrue(find(activity, "Micrô điện thoại → tai nghe Bluetooth").isEmpty());
         activity.status(3, "Đang dịch trực tiếp");
+        assertEquals(1, find(activity, "Micrô điện thoại → tai nghe Bluetooth").size());
         String translation = "Cuộc họp bắt đầu lúc chín giờ. Mình gặp nhau ở cửa chính nhé.";
         activity.transcript(0, false, translation);
         assertEquals(1, find(activity, translation).size());

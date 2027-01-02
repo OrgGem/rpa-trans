@@ -45,7 +45,7 @@ final class RtcAudio implements AutoCloseable, JavaAudioDeviceModule.AudioRecord
     private Field recordField, trackField;
     private AudioRecord record;
     private AudioTrack track;
-    private int outputId = -1;
+    private final AudioRoutes.MediaOutput outputRoute;
     private long deadline;
     private volatile long lastCapture, lastPlayout;
     private volatile boolean enabled, stopped;
@@ -62,6 +62,7 @@ final class RtcAudio implements AutoCloseable, JavaAudioDeviceModule.AudioRecord
         this.app = context.getApplicationContext();
         this.manager = app.getSystemService(AudioManager.class);
         this.voice = voice;
+        this.outputRoute = voice ? AudioRoutes.mediaOutput(manager) : null;
         this.listener = listener;
         this.metrics = metrics;
     }
@@ -80,13 +81,7 @@ final class RtcAudio implements AutoCloseable, JavaAudioDeviceModule.AudioRecord
 
     JavaAudioDeviceModule create() throws IOException {
         if (manager == null || stopped) throw new IOException(MIC);
-        AudioDeviceInfo builtin = null;
-        for (AudioDeviceInfo device : manager.getDevices(AudioManager.GET_DEVICES_INPUTS)) {
-            if (device.getType() == AudioDeviceInfo.TYPE_BUILTIN_MIC) {
-                builtin = device;
-                break;
-            }
-        }
+        AudioDeviceInfo builtin = AudioRoutes.builtin(manager);
         if (builtin == null) throw new IOException(MIC);
         try {
             recordField = routeField(false);
@@ -128,7 +123,7 @@ final class RtcAudio implements AutoCloseable, JavaAudioDeviceModule.AudioRecord
     }
 
     private void requestFocus(AudioAttributes attributes) throws IOException {
-        if (!PhoneAudio.available(app)) throw new IOException(BT);
+        if (outputRoute == null) throw new IOException(BT);
         focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
                 .setAudioAttributes(attributes).setWillPauseWhenDucked(true)
                 .setOnAudioFocusChangeListener(change -> {
@@ -141,12 +136,6 @@ final class RtcAudio implements AutoCloseable, JavaAudioDeviceModule.AudioRecord
         if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(noisy, filter, Context.RECEIVER_NOT_EXPORTED);
         else app.registerReceiver(noisy, filter);
         registered = true;
-    }
-
-    static boolean headset(int type, boolean sink, int id, int pinned) {
-        return sink && id > 0 && (pinned < 0 || id == pinned)
-                && (type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
-                || (Build.VERSION.SDK_INT >= 31 && type == AudioDeviceInfo.TYPE_BLE_HEADSET));
     }
 
     void connected() {
@@ -166,8 +155,7 @@ final class RtcAudio implements AutoCloseable, JavaAudioDeviceModule.AudioRecord
             if (lastCapture != 0 && now - lastCapture < 1500) {
                 AudioRecord active = (AudioRecord) recordField.get(module.audioInput);
                 if (active != null) {
-                    AudioDeviceInfo device = active.getRoutedDevice();
-                    inputOk = device != null && device.getType() == AudioDeviceInfo.TYPE_BUILTIN_MIC;
+                    inputOk = AudioRoutes.phoneMic(active.getRoutedDevice());
                     if (record == null && inputOk) {
                         record = active;
                         record.addOnRoutingChangedListener(routing, main);
@@ -178,14 +166,11 @@ final class RtcAudio implements AutoCloseable, JavaAudioDeviceModule.AudioRecord
             if (voice && lastPlayout != 0 && now - lastPlayout < 1500) {
                 AudioTrack active = (AudioTrack) trackField.get(module.audioOutput);
                 if (active != null) {
-                    AudioDeviceInfo device = active.getRoutedDevice();
-                    outputOk = device != null && headset(device.getType(), device.isSink(), device.getId(), outputId);
-                    if (track == null && outputOk) {
+                    if (track == null) {
                         track = active;
-                        outputId = device.getId();
                         track.addOnRoutingChangedListener(routing, main);
                     }
-                    outputOk &= active == track;
+                    outputOk = active == track && outputRoute.ready(active);
                 }
             }
         } catch (IllegalAccessException | RuntimeException e) {

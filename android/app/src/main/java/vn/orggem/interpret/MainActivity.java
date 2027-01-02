@@ -11,6 +11,9 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.media.AudioDeviceCallback;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -58,6 +61,8 @@ public final class MainActivity extends Activity implements Session.Ui {
     private static final int WRAP = LinearLayout.LayoutParams.WRAP_CONTENT;
     private static final int FILL = LinearLayout.LayoutParams.MATCH_PARENT;
     private static final int PERMISSION_MIC = 17;
+    private static final String HEADSET_REQUIRED =
+            "Hãy kết nối tai nghe Bluetooth hoặc tắt giọng AI để đọc phụ đề.";
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private ScrollView scroll;
@@ -71,6 +76,13 @@ public final class MainActivity extends Activity implements Session.Ui {
     private boolean deletingKey;
     private CheckBox consent;
     private Switch voice;
+    private TextView activeRoute;
+    private boolean manualVoice, syncingVoice;
+    private AudioManager watchedAudio;
+    private final AudioDeviceCallback devices = new AudioDeviceCallback() {
+        @Override public void onAudioDevicesAdded(AudioDeviceInfo[] added) { refreshOutput(); }
+        @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) { refreshOutput(); }
+    };
     private Button action;
     private Chronometer clock;
     private Session running;
@@ -242,11 +254,13 @@ public final class MainActivity extends Activity implements Session.Ui {
         voice.setTextColor(INK);
         voice.setSwitchPadding(dp(10));
         voice.setMinHeight(dp(48));
-        voice.setChecked(PhoneAudio.available(this));
         add(settings, voice, 7);
         voiceHint = text("", 13, MUTED, false);
         settings.addView(voiceHint);
-        voice.setOnCheckedChangeListener((v, checked) -> showOutput());
+        voice.setOnCheckedChangeListener((v, checked) -> {
+            if (!syncingVoice) manualVoice = true;
+            showOutput();
+        });
         showOutput();
 
         LinearLayout access = card(setup, 12);
@@ -356,10 +370,37 @@ public final class MainActivity extends Activity implements Session.Ui {
         });
     }
 
+    // Only the setup screen follows newly connected headsets. Never override a manual choice.
+    private void watchOutput() {
+        if (!resumed || live != null || watchedAudio != null) return;
+        watchedAudio = getSystemService(AudioManager.class);
+        if (watchedAudio != null) watchedAudio.registerAudioDeviceCallback(devices, null);
+        refreshOutput();
+    }
+
+    private void unwatchOutput() {
+        if (watchedAudio != null) watchedAudio.unregisterAudioDeviceCallback(devices);
+        watchedAudio = null;
+    }
+
+    private void refreshOutput() {
+        if (!resumed || live != null || pendingPermission) return;
+        boolean available = PhoneAudio.available(this);
+        if (!manualVoice) {
+            syncingVoice = true;
+            voice.setChecked(available);
+            syncingVoice = false;
+        }
+        if (available && HEADSET_REQUIRED.contentEquals(warning.getText())) warning.setVisibility(View.GONE);
+    }
+
     private void showOutput() {
         voiceHint.setText(voice.isChecked()
-                ? "Chọn tai nghe Bluetooth làm đầu ra đa phương tiện trước khi dịch."
-                : "Chỉ hiện phụ đề. Để nghe, hãy kết nối tai nghe rồi bật giọng AI.");
+                ? "Thu bằng micrô điện thoại. Chọn tai nghe Bluetooth làm đầu ra đa phương tiện để nghe bản dịch."
+                : "Thu bằng micrô điện thoại, chỉ hiện phụ đề. Để nghe, hãy kết nối tai nghe Bluetooth và bật giọng AI.");
+        if (!voice.isChecked() && warning != null && HEADSET_REQUIRED.contentEquals(warning.getText())) {
+            warning.setVisibility(View.GONE);
+        }
     }
 
     int selectedMode() {
@@ -391,7 +432,7 @@ public final class MainActivity extends Activity implements Session.Ui {
             return;
         }
         if (voice.isChecked() && !PhoneAudio.available(this)) {
-            warn("Hãy kết nối tai nghe Bluetooth hoặc tắt giọng AI để đọc phụ đề.");
+            warn(HEADSET_REQUIRED);
             return;
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -431,10 +472,12 @@ public final class MainActivity extends Activity implements Session.Ui {
             pendingPermission = false;
             requestStart();
         }
+        watchOutput();
     }
 
     @Override protected void onPause() {
         resumed = false;
+        unwatchOutput();
         if (running != null) endSession("Đã dừng vì ứng dụng không còn ở phía trước.");
         super.onPause();
     }
@@ -456,6 +499,7 @@ public final class MainActivity extends Activity implements Session.Ui {
 
     // Rendering this view alone starts neither an audio device nor a connection.
     void showLive(int language, int method, boolean speak) {
+        unwatchOutput();
         setup.setVisibility(View.GONE);
         live = column();
         page.addView(live);
@@ -478,8 +522,11 @@ public final class MainActivity extends Activity implements Session.Ui {
                 20, Color.WHITE, true);
         statusDetail.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(hero, statusDetail, 14);
-        add(hero, text(LANG[language] + "   ·   " + MODE[method] + "   ·   "
-                + (speak ? "Bluetooth" : "Phụ đề"), 13, 0xFFCEEAE8, false), 14);
+        add(hero, text(LANG[language] + "   ·   " + MODE[method], 13, 0xFFCEEAE8, false), 14);
+        activeRoute = text(speak ? "Micrô điện thoại → tai nghe Bluetooth" : "Micrô điện thoại → phụ đề",
+                14, 0xFF9CF6D1, true);
+        activeRoute.setVisibility(View.GONE);
+        add(hero, activeRoute, 6);
         clock.setBase(SystemClock.elapsedRealtime());
         clock.start();
         captions = new Caption[multiSpeaker(method) ? 3 : 1];
@@ -505,7 +552,10 @@ public final class MainActivity extends Activity implements Session.Ui {
                     ? "Không mở được phiên dịch. Hãy kiểm tra mạng và thử lại." : message);
             return;
         }
-        if (code == 3) statusTitle.setText(R.string.connected);
+        if (code == 3) {
+            statusTitle.setText(R.string.connected);
+            activeRoute.setVisibility(View.VISIBLE);
+        }
         if (message != null && !message.isEmpty()) statusDetail.setText(message);
         else if (code == 3) statusDetail.setText(R.string.listening);
     }
@@ -524,6 +574,7 @@ public final class MainActivity extends Activity implements Session.Ui {
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         clock.stop();
         latency = null;
+        activeRoute.setVisibility(View.GONE);
         statusTitle.setText(R.string.stopped);
         statusDetail.setText(message == null ? "Phiên dịch đã kết thúc" : message);
         button("Xóa phụ đề và quay lại", TEAL);
@@ -538,10 +589,12 @@ public final class MainActivity extends Activity implements Session.Ui {
         clock = null;
         statusTitle = null;
         statusDetail = null;
+        activeRoute = null;
         latency = null;
         consent.setChecked(false);
         renderAccess(false);
         setup.setVisibility(View.VISIBLE);
+        watchOutput();
         button("Bắt đầu dịch", TEAL);
         scroll.scrollTo(0, 0);
     }

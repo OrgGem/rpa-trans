@@ -3,7 +3,6 @@ package vn.orggem.interpret;
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
 
-import android.media.AudioDeviceInfo;
 import android.media.AudioRecord;
 import android.media.AudioTrack;
 import android.os.Looper;
@@ -27,17 +26,6 @@ public class RtcAudioTest {
     @Test public void pinnedSdkExposesBothAndroidDevices() throws Exception {
         assertEquals(AudioTrack.class, RtcAudio.routeField(true).getType());
         assertEquals(AudioRecord.class, RtcAudio.routeField(false).getType());
-    }
-
-    @Test public void rejectsSpeakerUnverifiedRouteAndDifferentHeadset() {
-        int a2dp = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP;
-        assertTrue(RtcAudio.headset(a2dp, true, 12, -1));
-        assertTrue(RtcAudio.headset(AudioDeviceInfo.TYPE_BLE_HEADSET, true, 12, 12));
-        assertFalse(RtcAudio.headset(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, true, 12, -1));
-        assertFalse(RtcAudio.headset(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, true, 12, -1));
-        assertFalse(RtcAudio.headset(a2dp, false, 12, -1));
-        assertFalse(RtcAudio.headset(a2dp, true, 0, -1));
-        assertFalse(RtcAudio.headset(a2dp, true, 13, 12));
     }
 
     private final List<String> errors = new ArrayList<>();
